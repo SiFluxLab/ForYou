@@ -15,6 +15,13 @@ class LunaGlassPageRoute<T> extends PageRoute<T> {
 
   double? _popVelocity;
 
+  /// 0 = page fully on screen, 1 = dragged fully off. Driven by Android's
+  /// predictive back gesture instead of the route animation, because the
+  /// platform reports drag progress (0 at the edge) while our transition reads
+  /// route visibility (1 = visible).
+  final ValueNotifier<double> _backDrag = ValueNotifier<double>(0.0);
+  bool _backActive = false;
+
   bool get _reduceMotion {
     final nav = navigator;
     return nav != null &&
@@ -51,6 +58,45 @@ class LunaGlassPageRoute<T> extends PageRoute<T> {
       debugLabel: debugLabel,
       vsync: navigator!,
     );
+  }
+
+  @override
+  void handleStartBackGesture({double progress = 0.0}) {
+    if (!isCurrent || isFirst) return;
+    _backActive = true;
+    _backDrag.value = 0.0;
+    navigator?.didStartUserGesture();
+  }
+
+  @override
+  void handleUpdateBackGestureProgress({required double progress}) {
+    if (!_backActive) return;
+    _backDrag.value = progress.clamp(0.0, 1.0);
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    if (!_backActive) return;
+    _backActive = false;
+    _backDrag.value = 0.0;
+    navigator?.didStopUserGesture();
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    if (!_backActive) return;
+    _backActive = false;
+    // The system already moved the page with the finger; finish the visual
+    // hand-off and let the normal pop transition reveal the route underneath.
+    _backDrag.value = 1.0;
+    navigator?.didStopUserGesture();
+    navigator?.pop();
+  }
+
+  @override
+  void dispose() {
+    _backDrag.dispose();
+    super.dispose();
   }
 
   @override
@@ -174,15 +220,21 @@ class LunaGlassPageRoute<T> extends PageRoute<T> {
       ),
     );
 
-    return AnimatedBuilder(
+    return ValueListenableBuilder<double>(
+      valueListenable: _backDrag,
+      builder: (BuildContext context, double drag, Widget? _) => AnimatedBuilder(
       animation: combined,
       child: syncedPage,
       builder: (BuildContext context, Widget? pageChild) {
         final double t = animation.value.clamp(0.0, 1.0);
         final double s = secondaryAnimation.value.clamp(0.0, 1.0);
         final double screenW = MediaQuery.sizeOf(context).width;
+        final double back = drag.clamp(0.0, 1.0);
 
-        final double enterX = (1.0 - t) * screenW;
+        // Predictive back: follow the finger, shrinking and rounding slightly
+        // so the destination reads as a card being peeled away.
+        final double enterX =
+            (1.0 - t) * screenW + back * screenW * 0.96;
         final double parallaxX = -s * screenW * 0.26;
         final double totalX = enterX + parallaxX;
 
@@ -196,7 +248,14 @@ class LunaGlassPageRoute<T> extends PageRoute<T> {
         return Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            Transform.translate(offset: Offset(totalX, 0.0), child: pageChild),
+            Transform.scale(
+            alignment: Alignment.centerRight,
+            scale: 1.0 - 0.05 * back,
+            child: Transform.translate(
+              offset: Offset(totalX, 0.0),
+              child: pageChild,
+            ),
+          ),
             if (showOutgoingDim)
               IgnorePointer(
                 child: ColoredBox(color: Color.fromRGBO(0, 0, 0, dimAlpha)),
@@ -225,6 +284,7 @@ class LunaGlassPageRoute<T> extends PageRoute<T> {
           ],
         );
       },
+    ),
     );
   }
 }

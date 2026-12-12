@@ -510,7 +510,7 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
                     // chat-identical GPU progressive top/bottom blur & fade
                     Positioned.fill(
                       child: LunaSoftScrollEdges(
-                        topCrispOffset: 108.0,
+                        topCrispOffset: 136.0,
                         bottomBarHeight: LunaFloatingNavigationDock.barHeight,
                         bottomBarMargin: dockMargin,
                         hasWallpaper:
@@ -525,7 +525,7 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
                             slivers: <Widget>[
                               SliverPadding(
                                 padding: EdgeInsets.only(
-                                  top: safe.top + 76.0,
+                                  top: safe.top + 104.0,
                                   bottom: bottomInset,
                                 ),
                                 sliver: SliverList(
@@ -539,7 +539,7 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
                                         ink: pageInk,
                                         accent: accent,
                                         isLight: isLight,
-                                        showDivider: index < entries.length - 1,
+                                        showDivider: false,
                                         onTap: () {
                                           HapticFeedback.selectionClick();
                                           entry.onTap();
@@ -559,17 +559,39 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
                       ),
                     ),
 
-                    // Top bar: left Luna wordmark, right `+` circle glass button ONLY
+                    // Top bar: the ForYou wordmark and its line of intent, with
+                    // the compose droplet kept on the same optical baseline.
                     Positioned(
-                      left: 17.0 + safe.left,
+                      left: 20.0 + safe.left,
                       right: 16.0 + safe.right,
-                      top: safe.top + 10.0,
-                      height: 46.0,
+                      top: safe.top + 12.0,
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: <Widget>[
-                          LunaGlyph.wordmark(height: 25.5, color: pageInk),
-                          const Spacer(),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                LunaGlyph.wordmark(height: 31.0, color: pageInk),
+                                const SizedBox(height: 5.0),
+                                Text(
+                                  '和你的角色继续聊天',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: pageInk.withValues(alpha: .52),
+                                    fontSize: 12.5,
+                                    height: 1.2,
+                                    letterSpacing: .2,
+                                    fontWeight: FontWeight.w500,
+                                    decoration: TextDecoration.none,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12.0),
                           LunaLiquidDropletButton<VoidCallback>(
                             buttonKey: LunaChatListScreen.plusButtonKey,
                             menuKey: LunaChatListScreen.plusMenuKey,
@@ -685,11 +707,26 @@ class _LunaChatListRowState extends State<_LunaChatListRow>
           Transform.translate(offset: Offset(0.0, _slideY.value), child: child),
       child: LunaElasticPress(
         pressedScale: 0.988,
-        child: AnimatedContainer(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14.0, 4.0, 14.0, 4.0),
+          child: AnimatedContainer(
           duration: const Duration(milliseconds: 280),
           curve: Curves.easeOutCubic,
-          color: pinnedBg,
-          child: Material(
+          decoration: BoxDecoration(
+            color: entry.isPinned
+                ? Color.alphaBlend(pinnedBg, isLight ? LunaColors.paper : LunaColors.nightCard)
+                : (isLight ? LunaColors.paper : LunaColors.nightCard),
+            borderRadius: BorderRadius.circular(22.0),
+            border: Border.all(
+              color: isLight
+                  ? LunaColors.paperBorder
+                  : ink.withValues(alpha: .10),
+              width: 0.8,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(21.4),
+            child: Material(
             type: MaterialType.transparency,
             child: Builder(
               builder: (tileContext) => InkWell(
@@ -849,7 +886,9 @@ class _LunaChatListRowState extends State<_LunaChatListRow>
                 ),
               ),
             ),
+            ),
           ),
+        ),
         ),
       ),
     );

@@ -19,6 +19,7 @@ import 'package:foryou/widgets/liquid_glass_surface.dart';
 import 'package:foryou/widgets/luna_cute_controls.dart';
 import 'package:foryou/widgets/luna_floating_navigation_dock.dart';
 import 'package:foryou/widgets/luna_icons.dart';
+import 'package:foryou/widgets/tabler_icons.dart';
 import 'package:foryou/widgets/luna_glass_motion.dart';
 import 'package:foryou/widgets/luna_glass_text_editor.dart';
 import 'package:foryou/widgets/luna_page_route.dart';
@@ -281,14 +282,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   valueListenable: LunaUserProfile.nickname,
                   builder: (_, nickname, _) => LunaSettingsRow(
                     rowKey: SettingsScreen.nicknameKey,
-                    leading: const SizedBox.shrink(),
+                    icon: (color) =>
+                        Icon(TablerIcons.user, size: 20, color: color),
                     title: nickname.isEmpty ? '用户昵称' : nickname,
                     onTap: () => _editNickname(context, nickname),
                   ),
                 ),
                 const LunaGlassCardDivider(),
                 LunaSettingsRow(
-                  leading: const SizedBox.shrink(),
+                  icon: (color) =>
+                      Icon(TablerIcons.genderBigender, size: 20, color: color),
                   title: '性别',
                   showChevron: false,
                   verticalPadding: 9,

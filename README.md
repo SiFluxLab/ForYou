@@ -12,6 +12,8 @@
 - **节奏重构**：打字节奏以 Rust `CadenceTuning` 为唯一事实源，去掉 `%` 伪随机改为确定性哈希，新增 8s 阅读上限 / 9s 单泡上限 / 图片气泡独立预算 / 时间严格单调；Dart 侧只保留无原生引擎时的降级实现。
 - **平板适配**：新增 `LunaResponsive`（600 / 840 / 1200 断点），聊天列 720、设置列 840、Dock 520 居中、横屏压缩顶部留白、成员网格自适应列数。
 - **测试**：新增节奏边界、图片查看器、响应式断点等用例（CI 全量跑 Flutter + Rust 测试）。
+- **预见性返回**：开启 Android 13+ 的 `enableOnBackInvokedCallback`，`LunaGlassPageRoute` 自己接管 `handleStartBackGesture/Update/Cancel/Commit`，返回手势跟手位移 + 缩放，取消可回弹。
+- **细节**：对话列表改为纸质卡片；首页换成大标题 `ForYou` + 副标题；设置页昵称/性别补上线性图标（随包 Tabler 图标字体）。
 
 ## 构建与发布
 
