@@ -1,0 +1,275 @@
+mod history;
+mod maintenance;
+mod migration;
+#[cfg(test)]
+pub(crate) use migration::{
+    remove_group_memory_schema_for_test, remove_group_social_schema_for_test,
+    remove_memory_context_schema_for_test, SCHEMA_VERSION,
+};
+mod proactive;
+mod records;
+
+pub(crate) use proactive::{ProactiveMemorySummary, RoleProactiveContext};
+
+use std::fs;
+use std::ops::{Deref, DerefMut};
+#[cfg(test)]
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use rusqlite::{params, Connection, OpenFlags, Transaction, TransactionBehavior};
+
+use crate::api::provider_config::storage_dir_clone;
+use crate::request_tasks;
+
+use super::calendar::day;
+use super::lifecycle::{Event, State};
+
+pub(super) use history::{background, history, recent_states, visible_threads};
+pub(super) use records::{impression, Memory, ROW_FIELDS};
+
+pub(crate) type DbResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+const BUSY_TIMEOUT: Duration = Duration::from_secs(3);
+
+type RecentAssociations = std::collections::HashMap<(String, i64, String), Instant>;
+
+#[derive(Clone, Debug)]
+pub(crate) struct Store {
+    path: Arc<PathBuf>,
+    idle: Arc<Mutex<Vec<Connection>>>,
+    associations: Arc<Mutex<RecentAssociations>>,
+}
+
+pub(super) struct Lease<'a> {
+    connection: Option<Connection>,
+    idle: &'a Mutex<Vec<Connection>>,
+}
+
+impl Deref for Lease<'_> {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        self.connection.as_ref().expect("leased SQLite connection")
+    }
+}
+
+impl DerefMut for Lease<'_> {
+    fn deref_mut(&mut self) -> &mut Connection {
+        self.connection.as_mut().expect("leased SQLite connection")
+    }
+}
+
+impl Drop for Lease<'_> {
+    fn drop(&mut self) {
+        let connection = self.connection.take().expect("leased SQLite connection");
+        connection.progress_handler(0, None::<fn() -> bool>);
+        let mut idle = self.idle.lock().expect("memory connection pool");
+        if connection.is_autocommit() && idle.len() < 4 {
+            idle.push(connection);
+        }
+    }
+}
+
+impl Store {
+    pub(super) fn allow_association(&self, card: &str, epoch: i64, topic: &str) -> bool {
+        let mut recent = self.associations.lock().expect("association cooldown");
+        let now = Instant::now();
+        recent.retain(|_, at| now.duration_since(*at) < Duration::from_secs(90));
+        match recent.entry((card.to_owned(), epoch, topic.to_owned())) {
+            std::collections::hash_map::Entry::Occupied(_) => false,
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                slot.insert(now);
+                true
+            }
+        }
+    }
+
+    pub(crate) fn current() -> DbResult<Self> {
+        Self::current_with_deadline(None)
+    }
+
+    pub(super) fn current_with_deadline(deadline: Option<Instant>) -> DbResult<Self> {
+        static CURRENT: Mutex<Option<Store>> = Mutex::new(None);
+        let root = storage_dir_clone().ok_or("记忆存储尚未初始化")?;
+        let path = root.join("memory.sqlite3");
+        if let Some(store) = CURRENT
+            .lock()
+            .expect("current memory store")
+            .as_ref()
+            .filter(|store| *store.path == path)
+        {
+            return Ok(store.clone());
+        }
+        let opened = Self::open(path, deadline)?;
+        let mut current = CURRENT.lock().expect("current memory store");
+        if let Some(store) = current.as_ref().filter(|store| store.path == opened.path) {
+            return Ok(store.clone());
+        }
+        *current = Some(opened.clone());
+        Ok(opened)
+    }
+
+    fn open(path: PathBuf, deadline: Option<Instant>) -> DbResult<Self> {
+        fs::create_dir_all(path.parent().expect("memory database parent directory"))?;
+        let mut connection = Connection::open(&path)?;
+        configure(&connection, deadline)?;
+        migration::upgrade(&mut connection)?;
+        connection.progress_handler(0, None::<fn() -> bool>);
+        Ok(Self {
+            path: Arc::new(path),
+            idle: Arc::new(Mutex::new(vec![connection])),
+            associations: Default::default(),
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn at(root: &Path) -> DbResult<Self> {
+        Self::open(root.join("memory.sqlite3"), None)
+    }
+
+    pub(crate) fn read_with<T>(
+        &self,
+        read: impl FnOnce(&Connection) -> DbResult<T>,
+    ) -> DbResult<T> {
+        let conn = self.connect(None)?;
+        read(&conn)
+    }
+
+    pub(crate) fn data_dir(&self) -> &std::path::Path {
+        self.path.parent().expect("memory database parent directory")
+    }
+
+    pub(crate) fn read_current_with_deadline<T>(
+        deadline: Instant,
+        read: impl FnOnce(&Connection) -> DbResult<T>,
+    ) -> DbResult<T> {
+        Self::current_with_deadline(Some(deadline))?.read_with_deadline(deadline, read)
+    }
+
+    pub(crate) fn read_with_deadline<T>(
+        &self,
+        deadline: Instant,
+        read: impl FnOnce(&Connection) -> DbResult<T>,
+    ) -> DbResult<T> {
+        let conn = self.connect(Some(deadline))?;
+        read(&conn)
+    }
+
+    pub(crate) fn write_with<T>(
+        &self,
+        write: impl FnOnce(&Transaction<'_>) -> DbResult<T>,
+    ) -> DbResult<T> {
+        self.write(None, write)
+    }
+
+    pub(super) fn connect(&self, deadline: Option<Instant>) -> DbResult<Lease<'_>> {
+        let idle = self.idle.lock().expect("memory connection pool").pop();
+        let connection = match idle {
+            Some(connection) => {
+                limit(&connection, deadline)?;
+                connection
+            }
+            None => {
+                let connection = Connection::open_with_flags(
+                    self.path.as_path(),
+                    OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+                )?;
+                configure(&connection, deadline)?;
+                connection
+            }
+        };
+        Ok(Lease {
+            connection: Some(connection),
+            idle: &self.idle,
+        })
+    }
+
+    pub(crate) fn write<T>(
+        &self,
+        request: Option<u32>,
+        write: impl FnOnce(&Transaction<'_>) -> DbResult<T>,
+    ) -> DbResult<T> {
+        if request_tasks::cancelled(request) {
+            return Err("记忆操作已取消".into());
+        }
+        let mut conn = self.connect(None)?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let result = write(&tx)?;
+        request_tasks::commit_if_active(request, || tx.commit()).ok_or("记忆操作已取消")??;
+        Ok(result)
+    }
+}
+
+fn limit(conn: &Connection, deadline: Option<Instant>) -> DbResult<()> {
+    if let Some(deadline) = deadline {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err("记忆读取超时".into());
+        }
+        conn.busy_timeout(remaining.min(Duration::from_millis(10)))?;
+        conn.progress_handler(256, Some(move || Instant::now() >= deadline));
+    } else {
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+    }
+    Ok(())
+}
+
+fn configure(conn: &Connection, deadline: Option<Instant>) -> DbResult<()> {
+    limit(conn, deadline)?;
+    conn.execute_batch(
+        "PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL;
+                        PRAGMA temp_store=MEMORY; PRAGMA cache_size=-8000;",
+    )?;
+    Ok(())
+}
+
+fn valid_day(value: &str) -> DbResult<()> {
+    day(value).map(|_| ()).ok_or_else(|| "本地日期无效".into())
+}
+
+pub(super) fn touch(conn: &Connection, card: &str, at: i64) -> DbResult<()> {
+    conn.execute("UPDATE role_memory SET updated_at_ms=max(updated_at_ms+1,?2) WHERE card_id=?1 AND deleted=0",
+        params![card,at])?;
+    Ok(())
+}
+
+pub(super) fn changed(conn: &Connection, card: &str, at: i64) -> DbResult<()> {
+    conn.execute(
+        "UPDATE role_memory SET revision=revision+1,updated_at_ms=max(updated_at_ms+1,?2)
+                  WHERE card_id=?1 AND deleted=0",
+        params![card, at],
+    )?;
+    Ok(())
+}
+
+#[derive(Debug)]
+pub(super) struct Activity(Vec<String>);
+
+impl Activity {
+    pub fn read(conn: &Connection, card: &str, today: &str) -> DbResult<Self> {
+        let mut query = conn.prepare_cached(
+            "SELECT local_date FROM memory_activity_days
+            WHERE card_id=?1 AND local_date<=?2 ORDER BY local_date DESC LIMIT 160",
+        )?;
+        let dates = query
+            .query_map(params![card, today], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        Ok(Self(dates))
+    }
+
+    pub fn age(&self, state: State, since: &str) -> State {
+        let active_days = self.0.partition_point(|value| value.as_str() > since) as u32;
+        state.apply(Event::Decay { active_days })
+    }
+
+    pub fn age_until(&self, state: State, since: &str, through: &str) -> State {
+        let first = self.0.partition_point(|value| value.as_str() > through);
+        let last = self.0.partition_point(|value| value.as_str() > since);
+        state.apply(Event::Decay {
+            active_days: last.saturating_sub(first) as u32,
+        })
+    }
+}
