@@ -328,12 +328,18 @@ void main() {
       const dark = 0xFF0B0B0B;
       final ivory = LunaColors.warmIvoryArgb;
       expect(_selected(tester, _choice('chatBackground', ivory)), isTrue);
-      expect(_pageBackground(tester), Color(ivory));
+      expect(
+        _pageBackground(tester),
+        Color(lunaDefaultAppearance.settingsBgColor),
+      );
       expect(_systemIcons(tester), Brightness.dark);
 
       await _tap(tester, _choice('chatBackground', dark));
       expect(api.persisted.chatBgColor, dark);
-      expect(_pageBackground(tester), Color(ivory));
+      expect(
+        _pageBackground(tester),
+        Color(lunaDefaultAppearance.settingsBgColor),
+      );
       await _tap(tester, _choice('homeBackground', dark));
       expect(_pageBackground(tester), Color(dark));
       expect(_systemIcons(tester), Brightness.light);

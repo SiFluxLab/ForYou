@@ -404,6 +404,7 @@ class _LunaComposerPanelState extends State<LunaComposerPanel>
         // 只有相册/拍照两项：保持 4 等分网格的槽位宽度，空槽由 Spacer
         // 吸收，避免两个按钮被拉伸成半屏、点到图标以外的空白也误触。
         const Spacer(),
+        const Spacer(),
       ],
     ),
   );

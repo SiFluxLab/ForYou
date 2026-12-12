@@ -1448,9 +1448,9 @@ void main() {
       expect(find.text('聊天背景'), findsOneWidget);
       expect(find.text('主页背景'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('accent_${0xFF5BB8FF}')));
+      await tester.tap(find.byKey(const ValueKey('accent_${0xFFC8433A}')));
       await tester.pumpAndSettle();
-      expect(LunaRustBridge.appearanceConfig.value.accentColor, 0xFF5BB8FF);
+      expect(LunaRustBridge.appearanceConfig.value.accentColor, 0xFFC8433A);
 
       await tester.tap(find.byKey(AppearanceScreen.backButtonKey));
       await tester.pumpAndSettle();
@@ -1461,7 +1461,7 @@ void main() {
       await tester.tap(find.byKey(SettingsScreen.aboutRowKey));
       await tester.pumpAndSettle();
       expect(find.text('https://github.com/SiFluxLab/ForYou'), findsOneWidget);
-      expect(find.text('作者 · younai666'), findsOneWidget);
+      expect(find.text('ForYou Studio · 基于 Luna (MIT) 改造'), findsOneWidget);
       await tester.tap(find.text('好的'));
       await tester.pumpAndSettle();
 
