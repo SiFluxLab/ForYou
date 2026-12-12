@@ -12,6 +12,9 @@ pluginManagement {
 
     repositories {
         google()
+        // Google's Maven Central mirror keeps CI alive when repo.maven.apache.org
+        // rate-limits a shared runner (HTTP 429).
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
