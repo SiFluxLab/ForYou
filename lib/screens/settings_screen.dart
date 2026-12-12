@@ -420,7 +420,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     builder: (anchor) => LunaSettingsRow(
                       rowKey: SettingsScreen.aboutRowKey,
                       icon: (color) => LunaGlyph.info(size: 20, color: color),
-                      title: '关于 Luna',
+                      title: '关于 ForYou',
                       trailingText: snapshot.data == null
                           ? null
                           : 'v${snapshot.data!.version}',

@@ -228,7 +228,7 @@ void main() {
       );
     }
     expect(lunaDefaultAppearance.chatBgColor, LunaColors.warmIvoryArgb);
-    expect(lunaDefaultAppearance.settingsBgColor, LunaColors.warmIvoryArgb);
+    expect(lunaDefaultAppearance.settingsBgColor, LunaColors.defaultBackgroundArgb);
     expect(
       lunaDefaultAppearance.userBubbleColor,
       LunaColors.defaultUserBubbleArgb,
@@ -256,8 +256,8 @@ void main() {
       );
 
       for (final (chatColor, settingsColor, arrowColor) in [
-        (LunaColors.warmIvoryArgb, 0xFF000000, LunaColors.pureBlack),
-        (0xFF000000, LunaColors.warmIvoryArgb, LunaColors.pureBlack),
+        (LunaColors.warmIvoryArgb, 0xFF000000, LunaColors.onFill(Color(lunaDefaultAppearance.accentColor))),
+        (0xFF000000, LunaColors.warmIvoryArgb, LunaColors.onFill(Color(lunaDefaultAppearance.accentColor))),
       ]) {
         LunaRustBridge.appearanceConfig.value = AppearanceConfigDto(
           presetId: lunaDefaultAppearance.presetId,
@@ -310,10 +310,10 @@ void main() {
       expect(find.text('全局配色'), findsNothing);
       for (final (field, count) in [
         ('accent', 7),
-        ('chatBackground', 2),
-        ('homeBackground', 2),
-        ('userBubble', 3),
-        ('aiBubble', 3),
+        ('chatBackground', 3),
+        ('homeBackground', 3),
+        ('userBubble', 4),
+        ('aiBubble', 4),
       ]) {
         expect(
           find.byWidgetPredicate((widget) {
@@ -325,7 +325,7 @@ void main() {
           findsNWidgets(count),
         );
       }
-      final dark = LunaColors.defaultBackgroundArgb;
+      const dark = 0xFF0B0B0B;
       final ivory = LunaColors.warmIvoryArgb;
       expect(_selected(tester, _choice('chatBackground', ivory)), isTrue);
       expect(_pageBackground(tester), Color(ivory));

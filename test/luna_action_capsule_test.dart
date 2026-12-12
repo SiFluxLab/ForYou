@@ -81,7 +81,7 @@ void main() {
         LunaColors.pureWhite,
       ),
       (
-        LunaColors.defaultBackground,
+        const Color(0xFF101010),
         true,
         LunaGlassTone.ambient,
         LunaColors.pureWhite,
@@ -162,7 +162,7 @@ void main() {
       );
     }
 
-    backdrop.value = LunaColors.defaultBackground;
+    backdrop.value = const Color(0xFF101010);
     await tester.pumpAndSettle();
     for (final label in labels) {
       expect(tester.widget<Text>(label).style?.color, LunaColors.pureWhite);

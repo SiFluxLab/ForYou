@@ -18,24 +18,26 @@ import 'package:foryou/widgets/luna_wallpaper_availability.dart';
 typedef _Swatch = ({int argb, String label});
 
 const _accentSwatches = <_Swatch>[
-  (argb: 0xFFF973A8, label: '樱花粉'),
-  (argb: 0xFFFF8A65, label: '珊瑚橙'),
-  (argb: 0xFFF6C15B, label: '琥珀金'),
-  (argb: 0xFF4FD1C5, label: '薄荷绿'),
-  (argb: 0xFF5BB8FF, label: '天空蓝'),
-  (argb: 0xFFB388FF, label: '薰衣草紫'),
-  (argb: 0xFFFFFFFF, label: '纯白'),
+  (argb: 0xFFC8433A, label: '珊瑚红'),
+  (argb: 0xFFE86A5C, label: '蜜桃橘'),
+  (argb: 0xFFD9A441, label: '琥珀金'),
+  (argb: 0xFF4E7A5E, label: '苔绿'),
+  (argb: 0xFF4A6E9C, label: '雾蓝'),
+  (argb: 0xFF8A6A9E, label: '藕紫'),
+  (argb: 0xFF1C1A17, label: '墨黑'),
 ];
 
 const _backgroundSwatches = <_Swatch>[
-  (argb: LunaColors.warmIvoryArgb, label: '暖象牙白'),
-  (argb: LunaColors.defaultBackgroundArgb, label: '深色'),
+  (argb: LunaColors.defaultBackgroundArgb, label: '奶油纸'),
+  (argb: LunaColors.warmIvoryArgb, label: '暖象牙'),
+  (argb: 0xFF0B0B0B, label: '夜黑'),
 ];
 
 const _bubbleSwatches = <_Swatch>[
-  (argb: LunaColors.defaultUserBubbleArgb, label: '紫色'),
-  (argb: 0xFF793043, label: '深酒红色'),
-  (argb: LunaColors.defaultAiBubbleArgb, label: '深灰色'),
+  (argb: LunaColors.defaultUserBubbleArgb, label: '珊瑚红'),
+  (argb: 0xFF8E3B3B, label: '深酒红'),
+  (argb: LunaColors.defaultAiBubbleArgb, label: '纸白'),
+  (argb: 0xFF2A2A2E, label: '墨灰'),
 ];
 
 enum _ColorField {

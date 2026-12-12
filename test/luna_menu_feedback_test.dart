@@ -276,12 +276,12 @@ void main() {
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
     expect(
-      find.bySemanticsLabel(RegExp(r'^关于 Luna(?:\n.*)?$')),
+      find.bySemanticsLabel(RegExp(r'^关于 ForYou(?:\n.*)?$')),
       findsOneWidget,
     );
     await tester.tap(row);
     await tester.pumpAndSettle();
-    expect(find.text('作者 · younai666'), findsOneWidget);
+    expect(find.text('ForYou Studio · 基于 Luna (MIT) 改造'), findsOneWidget);
   });
 
   testWidgets('canceling the glass log confirmation keeps the visible log', (

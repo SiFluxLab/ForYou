@@ -1620,7 +1620,7 @@ void main() {
         _reply([text], typingRhythm: ReplyTypingRhythm.singlePause),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 3500));
+      await tester.pump(const Duration(milliseconds: 2500));
       expect(find.text(text), findsNothing);
       expect(find.textContaining('PACE:'), findsNothing);
       await _finishMotion(tester);

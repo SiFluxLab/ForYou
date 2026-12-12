@@ -298,13 +298,13 @@ void main() {
           .widget<LunaTopStatusLiquidPill>(
             find.byKey(LunaChatScreen.topCenterCapsuleKey),
           );
-      expect(topPill.displayName, 'Luna');
+      expect(topPill.displayName, '小满');
       expect(topPill.isTyping, isFalse);
       expect(topPill.height, 44.0);
       expect(
         find.descendant(
           of: find.byKey(LunaChatScreen.topCenterCapsuleKey),
-          matching: find.text('Luna'),
+          matching: find.text('小满'),
         ),
         findsOneWidget,
       );
@@ -713,7 +713,7 @@ void main() {
       );
       final BoxDecoration userDecoration =
           userContainer.decoration! as BoxDecoration;
-      expect(userDecoration.color, const Color(0xFF57388B));
+      expect(userDecoration.color, const Color(LunaColors.defaultUserBubbleArgb));
       expect(userDecoration.boxShadow, isNull);
       expect(userDecoration.borderRadius, BorderRadius.circular(22.0));
 
@@ -742,7 +742,7 @@ void main() {
       final Container aiContainer = tester.widget<Container>(_findAiBubbles());
       final BoxDecoration aiDecoration =
           aiContainer.decoration! as BoxDecoration;
-      expect(aiDecoration.color, const Color(0xFF2C2C30));
+      expect(aiDecoration.color, const Color(LunaColors.defaultAiBubbleArgb));
       expect(aiDecoration.boxShadow, isNull);
       expect(aiDecoration.borderRadius, BorderRadius.circular(22.0));
       final Border aiBorder = aiDecoration.border! as Border;
@@ -758,7 +758,7 @@ void main() {
         find.descendant(of: _findAiBubbles(), matching: find.byType(Text)),
       );
       expect(aiText.data, '在的呀，今天想聊点什么？');
-      expect(aiText.style?.color, LunaColors.pureWhite);
+      expect(aiText.style?.color, LunaColors.onFill(aiDecoration.color!));
       expect(aiText.textWidthBasis, TextWidthBasis.longestLine);
     },
   );
@@ -1410,7 +1410,7 @@ void main() {
       );
       expect(
         tester.widgetList<LunaSettingsRow>(actions).map((row) => row.title),
-        ['角色卡导出', '角色卡导入', '检查更新', '全局日志', '关于 Luna'],
+        ['角色卡导出', '角色卡导入', '检查更新', '全局日志', '关于 ForYou'],
       );
 
       await tester.tap(find.byKey(SettingsScreen.personaEntryKey));
