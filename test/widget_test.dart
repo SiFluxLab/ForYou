@@ -357,12 +357,13 @@ void main() {
       expect(tester.getSize(panel).width, homeScreenSize.width);
       final panelRect = tester.getRect(panel);
       final slotWidth = (panelRect.width - 32) / 4;
-      for (final (index, label) in ['相册', '拍照', '语音通话'].indexed) {
+      for (final (index, label) in ['相册', '拍照'].indexed) {
         expect(
           tester.getCenter(find.text(label)).dx,
           closeTo(panelRect.left + 16 + slotWidth * (index + .5), .1),
         );
       }
+      expect(find.text('语音通话'), findsNothing);
       expect(
         tester.getBottomLeft(panel).dy,
         closeTo(homeScreenSize.height, .1),

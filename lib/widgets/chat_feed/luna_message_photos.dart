@@ -67,7 +67,7 @@ class _PhotoBubbleGroup extends StatelessWidget {
     if (photos.length == 1) {
       return _PhotoPreviewBubble(
         photo: photos.first,
-        heroTag: alignRight ? null : (messageId, 0),
+        heroTag: (messageId, 0),
         width: math.min(220.0, maxWidth),
         height: 176.0,
         onReply: onReply,
@@ -85,7 +85,7 @@ class _PhotoBubbleGroup extends StatelessWidget {
           for (final (index, photo) in photos.indexed)
             _PhotoPreviewBubble(
               photo: photo,
-              heroTag: alignRight ? null : (messageId, index),
+              heroTag: (messageId, index),
               width: tileSize,
               height: tileSize,
               onReply: onReply,
@@ -106,7 +106,7 @@ class _PhotoPreviewBubble extends StatelessWidget {
   });
 
   final LunaPickedPhoto photo;
-  final Object? heroTag;
+  final Object heroTag;
   final double width;
   final double height;
   final VoidCallback? onReply;
@@ -139,8 +139,7 @@ class _PhotoPreviewBubble extends StatelessWidget {
               ),
       ),
     );
-    final tag = heroTag;
-    if (tag == null || photo.path.isEmpty) {
+    if (photo.path.isEmpty) {
       return onReply == null
           ? preview
           : LunaPhotoActions(
@@ -151,19 +150,21 @@ class _PhotoPreviewBubble extends StatelessWidget {
     }
     void open() {
       LunaDiagnostics.record(LunaEvent.mediaOpened);
-      showLunaPhotoViewer(context, photo.path, tag);
+      showLunaPhotoViewer(context, photo.path, heroTag);
     }
 
+    // 自己和角色发送的图片都能点开大图；tag 由 (messageId, index) 保证唯一，
+    // 气泡和 viewer 共用同一个 tag，Hero 才能正确衔接。
     return Semantics(
       button: true,
-      label: '放大 AI 图片',
+      label: '查看图片',
       child: LunaPhotoActions(
         path: photo.path,
         onTap: open,
         onReply: onReply,
         child: HeroMode(
           enabled: !MediaQuery.disableAnimationsOf(context),
-          child: Hero(tag: tag, child: preview),
+          child: Hero(tag: heroTag, child: preview),
         ),
       ),
     );
