@@ -461,7 +461,7 @@ void main() {
       expect(api.writes, isEmpty);
       await _waitForWallpapers(tester, 2);
 
-      await _tap(tester, _choice('accent', 0xFF4FD1C5));
+      await _tap(tester, _choice('accent', 0xFF4E7A5E));
       expect(api.persisted.chatBgImagePath, path);
       expect(api.persisted.settingsBgImagePath, path);
       await _tap(tester, _choice('homeBackground', LunaColors.warmIvoryArgb));
