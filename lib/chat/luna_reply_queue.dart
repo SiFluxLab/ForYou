@@ -65,7 +65,9 @@ class _LunaReplyTurn {
   String? detachedJobId;
   String? inboxEventId;
   bool retry = false;
+  final arrivalSound = LunaChatReplySound();
   bool stagedFromInbox = false;
+  bool Function()? detachedSoundView;
   LunaEvent? detachedErrorEvent;
 }
 

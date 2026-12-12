@@ -5,9 +5,9 @@ use std::time::Instant;
 use zeroize::Zeroizing;
 
 use super::http::{
-    apply_reqwest_auth_headers, block_on_http, elapsed_ms, normalize_and_validate_endpoint,
-    provider_http_client, redact_secret, send_json_request, send_status_only, truncate_chars,
-    MAX_RESPONSE_BYTES,
+    apply_reqwest_auth_headers, block_on_http, elapsed_ms, gemini_model_endpoint,
+    normalize_and_validate_endpoint, provider_http_client, redact_secret, send_json_request,
+    send_status_only, text_auth_failure, truncate_chars, TextProviderOperation, MAX_RESPONSE_BYTES,
 };
 use super::storage::{
     default_threshold_for, state_mutex, update_state, CardModels, MAX_CONTEXT_LENGTH,
@@ -213,7 +213,16 @@ pub(super) fn fetch_remote_models(
             })
     };
     let (status_code, latency_ms, result) = request_model_catalog(protocol, &endpoint, &secret);
-    let result = result.and_then(|remote_models| {
+    let result = result.map_err(|message| {
+        if status_code == 401 {
+            let (summary, detail) = text_auth_failure(
+                protocol, TextProviderOperation::Models, !secret.is_empty(),
+            );
+            format!("{summary}：{detail}")
+        } else {
+            message
+        }
+    }).and_then(|remote_models| {
         let fetched_count = remote_models.len() as u32;
         let (models, primary_model) = if should_persist {
             merge_and_persist_fetched_models(
@@ -381,7 +390,17 @@ pub(super) fn test_provider_connection(
                 }),
             ),
             ApiProtocol::Gemini => (
-                endpoint.chat_endpoint.replace("{model}", &clean_model),
+                match gemini_model_endpoint(&endpoint.chat_endpoint, &clean_model) {
+                    Ok(url) => url,
+                    Err(detail) => return ConnectionTestResultDto {
+                        ok: false,
+                        status_code: 0,
+                        latency_ms: 0,
+                        probed_endpoint: String::new(),
+                        message: "地址校验未通过".to_string(),
+                        detail,
+                    },
+                },
                 serde_json::json!({
                     "contents": [{"parts": [{"text": "ping"}]}],
                     "generationConfig": {"maxOutputTokens": 1}
@@ -414,13 +433,20 @@ pub(super) fn test_provider_connection(
                     clean_model
                 ),
             },
-            Err((status, summary, detail)) => ConnectionTestResultDto {
-                ok: false,
-                status_code: status,
-                latency_ms,
-                probed_endpoint: target_url,
-                message: summary,
-                detail,
+            Err((status, summary, detail)) => {
+                let (message, detail) = if status == 401 {
+                    text_auth_failure(protocol, TextProviderOperation::TestChat, !secret.is_empty())
+                } else {
+                    (summary, detail)
+                };
+                ConnectionTestResultDto {
+                    ok: false,
+                    status_code: status,
+                    latency_ms,
+                    probed_endpoint: target_url,
+                    message,
+                    detail,
+                }
             },
         };
     }
@@ -464,13 +490,20 @@ pub(super) fn test_provider_connection(
                 detail: format!("{count_note} (HTTP {status})"),
             }
         }
-        Err((status, summary, detail)) => ConnectionTestResultDto {
-            ok: false,
-            status_code: status,
-            latency_ms,
-            probed_endpoint: endpoint.models_endpoint,
-            message: summary,
-            detail,
+        Err((status, summary, detail)) => {
+            let (message, detail) = if status == 401 {
+                text_auth_failure(protocol, TextProviderOperation::TestModels, !secret.is_empty())
+            } else {
+                (summary, detail)
+            };
+            ConnectionTestResultDto {
+                ok: false,
+                status_code: status,
+                latency_ms,
+                probed_endpoint: endpoint.models_endpoint,
+                message,
+                detail,
+            }
         },
     }
 }

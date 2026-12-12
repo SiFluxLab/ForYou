@@ -50,11 +50,7 @@ pub(super) fn key_pool(image: bool) -> &'static Mutex<RuntimeKeyPool> {
 }
 
 #[flutter_rust_bridge::frb(ignore)]
-fn decode_and_set_runtime_vault(image: bool, vault_json: &[u8]) -> Result<(), String> {
-    if vault_json.is_empty() {
-        set_runtime_model_keys(image, Vec::new(), Vec::new(), None);
-        return Ok(());
-    }
+fn decode_runtime_vault(vault_json: &[u8]) -> Result<RuntimeKeyPool, String> {
     #[derive(Deserialize)]
     struct VaultEnvelope {
         version: i32,
@@ -70,49 +66,54 @@ fn decode_and_set_runtime_vault(image: bool, vault_json: &[u8]) -> Result<(), St
         #[serde(default)]
         legacy: Option<String>,
     }
-    let raw_str = Zeroizing::new(
-        std::str::from_utf8(vault_json)
-            .map_err(|_| "密钥编码无效".to_string())?
-            .to_owned(),
-    );
-    let trimmed = raw_str.trim();
+    let trimmed = std::str::from_utf8(vault_json)
+        .map_err(|_| "密钥编码无效".to_string())?
+        .trim();
     if trimmed.is_empty() {
-        set_runtime_model_keys_internal(image, Vec::new(), Vec::new(), None);
-        return Ok(());
+        return Ok(RuntimeKeyPool::default());
     }
     let env: VaultEnvelope =
         serde_json::from_str(trimmed).map_err(|_| "无法解析密钥容器".to_string())?;
-    match env.version {
-        1 => {
-            set_runtime_model_keys_internal(
-                image,
-                vec!["legacy-0".to_string()],
-                vec![env.value],
-                Some("legacy-0".to_string()),
-            );
-        }
+    let value = Zeroizing::new(env.value);
+    let (ids, keys, legacy) = match env.version {
+        1 => (
+            vec!["legacy-0".to_string()],
+            vec![value.to_string()],
+            Some("legacy-0".to_string()),
+        ),
         2 | 3 => {
             let ks: KeySetV2V3 =
-                serde_json::from_str(&env.value).map_err(|_| "无法解析密钥集合".to_string())?;
-            let ids = match ks.ids {
-                Some(ids) if ids.len() == ks.keys.len() => ids,
-                _ => (0..ks.keys.len()).map(|i| format!("legacy-{i}")).collect(),
-            };
-            let legacy = ks
-                .legacy
-                .or_else(|| ks.active.and_then(|i| ids.get(i).cloned()));
-            set_runtime_model_keys_internal(image, ids, ks.keys, legacy);
+                serde_json::from_str(&value).map_err(|_| "无法解析密钥集合".to_string())?;
+            if let Some(ids) = ks.ids {
+                // The `active` index in a bound key set is only for old
+                // clients: `legacy: null` must not select any key by default.
+                if ids.len() != ks.keys.len() {
+                    return Err("密钥槽位与密钥集合不匹配".to_string());
+                }
+                (ids, ks.keys, ks.legacy)
+            } else {
+                let ids: Vec<_> = (0..ks.keys.len()).map(|i| format!("legacy-{i}")).collect();
+                let legacy = ks.active.and_then(|i| ids.get(i).cloned());
+                (ids, ks.keys, legacy)
+            }
         }
         _ => return Err("不支持的密钥版本".to_string()),
-    }
-    Ok(())
+    };
+    Ok(runtime_key_pool(ids, keys, legacy))
 }
 
-static FOREGROUND_KEYS_INITIALIZED: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+struct VaultLifecycle {
+    foreground: [bool; 2],
+    headless_users: usize,
+}
 
-static HEADLESS_VAULT_USERS: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
+// Android runs the worker and Flutter bridges in the same process. Serialize
+// vault ownership changes, not network requests, so a JNI snapshot cannot
+// replace a newer foreground pool or clear one during foreground startup.
+static VAULT_LIFECYCLE: Mutex<VaultLifecycle> = Mutex::new(VaultLifecycle {
+    foreground: [false; 2],
+    headless_users: 0,
+});
 
 #[flutter_rust_bridge::frb(ignore)]
 pub(crate) struct HeadlessVaultGuard;
@@ -120,53 +121,58 @@ pub(crate) struct HeadlessVaultGuard;
 #[flutter_rust_bridge::frb(ignore)]
 impl HeadlessVaultGuard {
     pub(crate) fn enter(text_vault: &[u8], image_vault: &[u8]) -> Result<Self, String> {
-        HEADLESS_VAULT_USERS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let guard = Self;
-        if !text_vault.is_empty() {
-            decode_and_set_runtime_vault(false, text_vault)?;
+        let mut lifecycle = VAULT_LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner());
+        let decode = |image: bool, payload: &[u8]| {
+            if lifecycle.foreground[image as usize] || payload.is_empty() {
+                Ok(None)
+            } else {
+                decode_runtime_vault(payload).map(Some)
+            }
+        };
+        let text = decode(false, text_vault)?;
+        let image = decode(true, image_vault)?;
+        for (is_image, pool) in [(false, text), (true, image)] {
+            if let Some(pool) = pool {
+                *key_pool(is_image).lock().unwrap_or_else(|e| e.into_inner()) = pool;
+            }
         }
-        if !image_vault.is_empty() {
-            decode_and_set_runtime_vault(true, image_vault)?;
-        }
-        Ok(guard)
+        lifecycle.headless_users += 1;
+        Ok(Self)
     }
 }
 
 impl Drop for HeadlessVaultGuard {
     fn drop(&mut self) {
-        if HEADLESS_VAULT_USERS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) == 1
-            && !FOREGROUND_KEYS_INITIALIZED.load(std::sync::atomic::Ordering::SeqCst)
-        {
-            clear_runtime_vaults();
+        let mut lifecycle = VAULT_LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner());
+        lifecycle.headless_users -= 1;
+        if lifecycle.headless_users == 0 {
+            for image in [false, true] {
+                if !lifecycle.foreground[image as usize] {
+                    *key_pool(image).lock().unwrap_or_else(|e| e.into_inner()) =
+                        RuntimeKeyPool::default();
+                }
+            }
         }
     }
 }
 
 #[cfg(test)]
 pub(crate) fn reset_foreground_keys_flag_for_test() {
-    FOREGROUND_KEYS_INITIALIZED.store(false, std::sync::atomic::Ordering::SeqCst);
+    VAULT_LIFECYCLE.lock().unwrap().foreground = [false; 2];
 }
 
-#[flutter_rust_bridge::frb(ignore)]
-fn clear_runtime_vaults() {
-    set_runtime_model_keys_internal(false, Vec::new(), Vec::new(), None);
-    set_runtime_model_keys_internal(true, Vec::new(), Vec::new(), None);
-}
-
-fn set_runtime_model_keys_internal(
-    image: bool,
+fn runtime_key_pool(
     slot_ids: Vec<String>,
     secrets: Vec<String>,
     legacy_slot: Option<String>,
-) {
+) -> RuntimeKeyPool {
     let keys = slot_ids
         .into_iter()
         .zip(secrets.into_iter().map(Zeroizing::new))
         .map(|(id, secret)| (id, normalize_secret(secret)))
         .filter(|(_, secret)| !secret.is_empty())
         .collect();
-    *key_pool(image).lock().unwrap_or_else(|e| e.into_inner()) =
-        RuntimeKeyPool { legacy_slot, keys };
+    RuntimeKeyPool { legacy_slot, keys }
 }
 
 pub(super) fn set_runtime_model_keys(
@@ -175,8 +181,10 @@ pub(super) fn set_runtime_model_keys(
     secrets: Vec<String>,
     legacy_slot: Option<String>,
 ) {
-    FOREGROUND_KEYS_INITIALIZED.store(true, std::sync::atomic::Ordering::SeqCst);
-    set_runtime_model_keys_internal(image, slot_ids, secrets, legacy_slot);
+    let pool = runtime_key_pool(slot_ids, secrets, legacy_slot);
+    let mut lifecycle = VAULT_LIFECYCLE.lock().unwrap_or_else(|e| e.into_inner());
+    *key_pool(image).lock().unwrap_or_else(|e| e.into_inner()) = pool;
+    lifecycle.foreground[image as usize] = true;
 }
 
 pub(super) fn load_model_key_slot(card_id: String, image: bool) -> Option<String> {
@@ -332,4 +340,77 @@ pub(super) fn mask_secret_preview_internal(trimmed: &str) -> String {
         &trimmed[..prefix_end],
         &trimmed[suffix_start..]
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::provider_config::storage::STATE_TEST_LOCK;
+    use serde_json::{json, Value};
+
+    fn envelope(version: u8, payload: Value) -> Vec<u8> {
+        serde_json::to_vec(&json!({"version": version, "value": payload.to_string()})).unwrap()
+    }
+
+    #[test]
+    fn bound_vault_does_not_treat_compatibility_index_as_default() {
+        let payload = envelope(
+            3,
+            json!({
+                "ids": ["one", "two"], "keys": ["fixture-one", "fixture-two"],
+                "active": 0, "legacy": null,
+            }),
+        );
+        let pool = decode_runtime_vault(&payload).unwrap();
+        assert!(pool.key(&None).is_none());
+        assert!(pool.key(&Some(String::new())).is_none());
+        assert_eq!(
+            pool.key(&Some("two".into())).map(|key| key.as_str()),
+            Some("fixture-two"),
+        );
+
+        let migrated = decode_runtime_vault(&envelope(
+            2,
+            json!({"keys": ["fixture-one", "fixture-two"], "active": 1}),
+        ))
+        .unwrap();
+        assert_eq!(migrated.legacy_slot.as_deref(), Some("legacy-1"));
+        assert_eq!(migrated.key(&None).map(|key| key.as_str()), Some("fixture-two"));
+    }
+
+    #[test]
+    fn jni_vault_cannot_overwrite_or_clear_foreground_keys() {
+        let _state_lock = STATE_TEST_LOCK.lock().unwrap();
+        let previous_text = std::mem::take(&mut *key_pool(false).lock().unwrap());
+        let previous_image = std::mem::take(&mut *key_pool(true).lock().unwrap());
+        let previous_foreground = VAULT_LIFECYCLE.lock().unwrap().foreground;
+        reset_foreground_keys_flag_for_test();
+        let slot = Some("role-slot".to_string());
+        let text_key = || key_pool(false).lock().unwrap().key(&slot).cloned();
+        let image_key = || key_pool(true).lock().unwrap().key(&slot).cloned();
+        let background = envelope(
+            3,
+            json!({"ids": ["role-slot"], "keys": ["fixture-cold"], "legacy": null}),
+        );
+        let guard = HeadlessVaultGuard::enter(&background, &background).unwrap();
+        assert_eq!(text_key().as_deref().map(String::as_str), Some("fixture-cold"));
+        set_runtime_model_keys(
+            false,
+            vec!["role-slot".into()],
+            vec!["fixture-current".into()],
+            None,
+        );
+        let other_guard = HeadlessVaultGuard::enter(&background, &background).unwrap();
+        assert_eq!(text_key().as_deref().map(String::as_str), Some("fixture-current"));
+        assert_eq!(image_key().as_deref().map(String::as_str), Some("fixture-cold"));
+        drop(guard);
+        assert!(image_key().is_some());
+        drop(other_guard);
+        assert_eq!(text_key().as_deref().map(String::as_str), Some("fixture-current"));
+        assert!(image_key().is_none());
+
+        *key_pool(false).lock().unwrap() = previous_text;
+        *key_pool(true).lock().unwrap() = previous_image;
+        VAULT_LIFECYCLE.lock().unwrap().foreground = previous_foreground;
+    }
 }

@@ -6,8 +6,8 @@ import 'package:foryou/services/luna_user_profile.dart';
 import 'package:foryou/src/rust/api/provider_config.dart';
 import 'package:foryou/src/rust/frb_generated.dart';
 import 'package:foryou/theme/luna_theme.dart';
-import 'package:foryou/widgets/liquid_glass_surface.dart';
 import 'package:foryou/widgets/luna_cute_controls.dart';
+import 'package:foryou/widgets/tabler_icons.dart';
 
 class _UserProfileApi extends Fake implements RustLibApi {
   _UserProfileApi({required this.gender});
@@ -68,7 +68,7 @@ void main() {
       final gender = find.byKey(SettingsScreen.genderKey);
       final card = find.ancestor(
         of: nickname,
-        matching: find.byType(LiquidGlassCard),
+        matching: find.byType(LunaPaperCard),
       );
       final male = find.descendant(of: gender, matching: find.text('男'));
       final female = find.descendant(of: gender, matching: find.text('女'));
@@ -80,6 +80,17 @@ void main() {
         findsOneWidget,
       );
       expect(find.descendant(of: card, matching: gender), findsOneWidget);
+      expect(
+        find.descendant(of: nickname, matching: find.byIcon(TablerIcons.user)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.byIcon(TablerIcons.genderBigender),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.descendant(of: card, matching: find.byType(LunaGlassCardDivider)),
         findsOneWidget,

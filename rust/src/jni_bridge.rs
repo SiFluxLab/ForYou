@@ -368,7 +368,7 @@ unsafe fn write_jbyte_array(env: JniEnv, data: &[u8]) -> JbyteArray {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeExecuteDetachedJob(
+pub unsafe extern "system" fn Java_com_foryou_app_LunaNativeBridge_nativeExecuteDetachedJob(
     env: JniEnv,
     _class: Jobject,
     storage_dir: JbyteArray,
@@ -385,7 +385,7 @@ pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeExecuteD
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeExecuteProactiveTick(
+pub unsafe extern "system" fn Java_com_foryou_app_LunaNativeBridge_nativeExecuteProactiveTick(
     env: JniEnv,
     _class: Jobject,
     storage_dir: JbyteArray,
@@ -411,7 +411,7 @@ pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeExecuteP
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeExecuteGroupProactiveTick(
+pub unsafe extern "system" fn Java_com_foryou_app_LunaNativeBridge_nativeExecuteGroupProactiveTick(
     env: JniEnv,
     _class: Jobject,
     storage_dir: JbyteArray,
@@ -440,7 +440,7 @@ pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeExecuteG
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeLoadGroupProactiveSchedule(
+pub unsafe extern "system" fn Java_com_foryou_app_LunaNativeBridge_nativeLoadGroupProactiveSchedule(
     env: JniEnv,
     _class: Jobject,
     storage_dir: JbyteArray,
@@ -455,7 +455,7 @@ pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeLoadGrou
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeRegisterDetachedJob(
+pub unsafe extern "system" fn Java_com_foryou_app_LunaNativeBridge_nativeRegisterDetachedJob(
     env: JniEnv,
     _class: Jobject,
     storage_dir: JbyteArray,
@@ -474,7 +474,7 @@ pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeRegister
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeStopDetachedJob(
+pub unsafe extern "system" fn Java_com_foryou_app_LunaNativeBridge_nativeStopDetachedJob(
     env: JniEnv,
     _class: Jobject,
     storage_dir: JbyteArray,
@@ -499,7 +499,7 @@ pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeStopDeta
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeListProactiveSchedules(
+pub unsafe extern "system" fn Java_com_foryou_app_LunaNativeBridge_nativeListProactiveSchedules(
     env: JniEnv,
     _class: Jobject,
     storage_dir: JbyteArray,
@@ -512,7 +512,7 @@ pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeListProa
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeGetDetachedJobStatus(
+pub unsafe extern "system" fn Java_com_foryou_app_LunaNativeBridge_nativeGetDetachedJobStatus(
     env: JniEnv,
     _class: Jobject,
     storage_dir: JbyteArray,
@@ -525,7 +525,7 @@ pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeGetDetac
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_luna_luna_LunaNativeBridge_nativeFinalizeInboxMedia(
+pub unsafe extern "system" fn Java_com_foryou_app_LunaNativeBridge_nativeFinalizeInboxMedia(
     env: JniEnv,
     _class: Jobject,
     storage_dir: JbyteArray,

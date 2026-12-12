@@ -74,23 +74,33 @@ class _PhotoBubbleGroup extends StatelessWidget {
       );
     }
 
-    final double tileSize = math.min(126.0, (maxWidth - 8.0) * 0.5);
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
-      child: Wrap(
-        spacing: 8.0,
-        runSpacing: 8.0,
-        alignment: alignRight ? WrapAlignment.end : WrapAlignment.start,
-        children: <Widget>[
-          for (final (index, photo) in photos.indexed)
-            _PhotoPreviewBubble(
-              photo: photo,
-              heroTag: (messageId, index),
-              width: tileSize,
-              height: tileSize,
-              onReply: onReply,
-            ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const spacing = 8.0;
+          // An avatar or the retry button can leave less room than the feed's
+          // nominal bubble width. Size both columns to the room we actually get.
+          final tileSize = math.min(
+            126.0,
+            math.max(0.0, (constraints.maxWidth - spacing) / 2),
+          );
+          return Wrap(
+            spacing: spacing,
+            runSpacing: spacing,
+            alignment: alignRight ? WrapAlignment.end : WrapAlignment.start,
+            children: [
+              for (final (index, photo) in photos.indexed)
+                _PhotoPreviewBubble(
+                  photo: photo,
+                  heroTag: (messageId, index),
+                  width: tileSize,
+                  height: tileSize,
+                  onReply: onReply,
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -149,8 +159,18 @@ class _PhotoPreviewBubble extends StatelessWidget {
             );
     }
     void open() {
+      // Only the top chat route may open a viewer. In a rapid sequence of
+      // taps the old thumbnail can still be painting during the transition.
+      if (ModalRoute.isCurrentOf(context) == false) return;
       LunaDiagnostics.record(LunaEvent.mediaOpened);
-      showLunaPhotoViewer(context, photo.path, heroTag);
+      unawaited(
+        showLunaPhotoViewer(
+          context,
+          photo.path,
+          heroTag,
+          thumbnail: FittedBox(fit: BoxFit.contain, child: preview),
+        ),
+      );
     }
 
     // 自己和角色发送的图片都能点开大图；tag 由 (messageId, index) 保证唯一，

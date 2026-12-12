@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:foryou/screens/startup_agreement.dart';
+import 'package:foryou/services/luna_chat_sounds.dart';
 import 'package:foryou/services/luna_diagnostics.dart';
 import 'package:foryou/services/luna_rust_bridge.dart';
 import 'package:foryou/src/rust/api/provider_config.dart';
@@ -22,6 +23,7 @@ Timer? _pendingUpdateCheck;
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   configureLunaSystemUi();
+  unawaited(LunaChatSounds.instance.load());
   // Pre-warm both Impeller optical shaders in parallel with widget tree build.
   runLunaDetached(
     LiquidGlassShaderCache.preloadAll(),
@@ -82,7 +84,14 @@ class LunaApp extends StatelessWidget {
           title: 'ForYou',
           navigatorKey: _appNavigator,
           debugShowCheckedModeBanner: false,
-          theme: buildLunaTheme(accentColor: Color(appearance.accentColor)),
+          theme: buildLunaTheme(
+            accentColor: Color(appearance.accentColor),
+            brightness:
+                appearance.settingsBgImagePath.isEmpty &&
+                    LunaColors.isLight(Color(appearance.settingsBgColor))
+                ? Brightness.light
+                : Brightness.dark,
+          ),
           builder: (_, child) => AnnotatedRegion<SystemUiOverlayStyle>(
             value: Color(appearance.settingsBgColor).computeLuminance() >= 0.3
                 ? lunaLightUiOverlayStyle

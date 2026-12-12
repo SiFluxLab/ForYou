@@ -350,7 +350,7 @@ void main() {
           home: const Scaffold(
             body: Center(
               child: LunaCharacterAvatar(
-                cardId: 'card_1',
+                cardId: '',
                 displayName: '小月亮',
                 avatarPath: '',
                 size: 48,

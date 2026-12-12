@@ -28,7 +28,9 @@ import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/liquid_glass_input_bar.dart';
 import 'package:foryou/widgets/luna_chat_feed.dart';
 import 'package:foryou/widgets/luna_top_status_pill.dart';
+import 'package:foryou/widgets/foryou_role_deck.dart';
 
+import 'support/foryou_deck_fixture.dart';
 import 'support/luna_test_io.dart';
 import 'support/private_chat_fixture.dart';
 
@@ -305,25 +307,40 @@ void main() {
       expect(ackedIds, ['evt_reply_1', 'evt_pro_1', 'evt_qr_1']);
       expect(pendingEvents, isEmpty);
 
-      // role_pro (7000ms) sorted ABOVE defaultCard (2000ms) and has an unread badge.
+      // The newer unread role is first in deck order, and remains reachable.
       final roleBKey = find.byKey(LunaChatListScreen.roleTileKey('role_pro'));
       final defaultKey = find.byKey(
         LunaChatListScreen.roleTileKey(defaultCard.id),
       );
-      expect(
-        tester.getTopLeft(roleBKey).dy,
-        lessThan(tester.getTopLeft(defaultKey).dy),
+      final deck = tester.widget<ForYouRoleDeck>(find.byType(ForYouRoleDeck));
+      expect(deck.tickets.map((ticket) => ticket.id), [
+        'role_pro',
+        defaultCard.id,
+      ]);
+      await selectForYouTicket(
+        tester,
+        LunaChatListScreen.roleTileKey('role_pro'),
       );
       expect(
         find.descendant(of: roleBKey, matching: find.byType(Badge)),
         findsOneWidget,
       );
-      expect(find.text('好呀，我就在长椅这里等你'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: roleBKey,
+          matching: find.text('好呀，我就在长椅这里等你', findRichText: true),
+        ),
+        findsOneWidget,
+      );
 
       // Memory sync queued & ran for both conversations.
       expect(memoryMock.syncedConvIds, contains('chat_1'));
 
       // Open defaultCard chat -> retry button is gone, reaction & segments & image present.
+      await selectForYouTicket(
+        tester,
+        LunaChatListScreen.roleTileKey(defaultCard.id),
+      );
       await tester.tap(defaultKey);
       await tester.pumpAndSettle();
       expect(find.byKey(LunaChatFeed.retryButtonKey('msg_1')), findsNothing);
@@ -344,7 +361,7 @@ void main() {
       // Open role_pro chat -> unread clears and quick_reply + proactive bubbles show.
       await tester.tap(find.byKey(LunaChatScreen.backButtonKey));
       await tester.pumpAndSettle();
-      await tester.tap(roleBKey);
+      await tapForYouRole(tester, 'role_pro');
       await tester.pumpAndSettle();
       expect(find.text('海边起风啦'), findsOneWidget);
       expect(find.text('想看呀，等我下班'), findsOneWidget);
@@ -845,7 +862,7 @@ void main() {
           return null;
         });
         await _mountAppWithStorage(tester);
-        await tester.tap(find.byKey(LunaChatListScreen.roleTileKey(cardId)));
+        await tapForYouRole(tester, cardId);
         await tester.pumpAndSettle();
         await waitForComposer(tester);
         Future<void> send(String text) async {

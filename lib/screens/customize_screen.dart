@@ -1068,8 +1068,10 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
                               const SizedBox(width: 11.0),
                               Expanded(
                                 child: Text(
-                                  test.message,
-                                  maxLines: 2,
+                                  test.statusCode == 401
+                                      ? '${test.message}\n${test.detail}'
+                                      : test.message,
+                                  maxLines: test.statusCode == 401 ? null : 2,
                                   overflow: TextOverflow.ellipsis,
                                   textHeightBehavior: const TextHeightBehavior(
                                     applyHeightToFirstAscent: false,

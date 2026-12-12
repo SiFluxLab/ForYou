@@ -440,6 +440,7 @@ class _LunaHomePageState extends State<LunaHomePage>
           ListenableBuilder(
             listenable: Listenable.merge([_engine, _groups]),
             builder: (context, _) => LunaChatListScreen(
+              dataReady: _engine.historyHydrated,
               conversations: _engine.conversations,
               conversationPreview: _engine.conversationPreview,
               draftPreviewFor: _engine.draftPreviewForCard,

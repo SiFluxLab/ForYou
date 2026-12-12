@@ -93,6 +93,91 @@ class LunaColors {
       : aiBubbleBorder;
 }
 
+/// Shared scale for primary navigation and the paper surfaces underneath it.
+abstract final class LunaDesign {
+  static const double pageInset = 16;
+  static const double sectionGap = 16;
+  static const double itemGap = 8;
+  static const double cardRadius = 22;
+  static const double rowIconSize = 20;
+  static const double navigationButtonSize = 44;
+  static const double ruleWidth = 0.8;
+
+  static const pageTitle = TextStyle(
+    fontSize: 28,
+    fontWeight: FontWeight.w600,
+    height: 1.12,
+    letterSpacing: -.4,
+  );
+  static const sectionTitle = TextStyle(
+    fontSize: 20,
+    height: 1.25,
+    fontWeight: FontWeight.w600,
+  );
+  static const rowTitle = TextStyle(
+    fontSize: 16,
+    height: 1.3,
+    fontWeight: FontWeight.w600,
+  );
+  static const message = TextStyle(
+    fontSize: 16,
+    height: 1.42,
+    letterSpacing: .15,
+  );
+  static const body = TextStyle(fontSize: 14, height: 1.45);
+  static const caption = TextStyle(fontSize: 12, height: 1.35);
+  static const micro = TextStyle(fontSize: 11, height: 1.2);
+
+  /// Tint the top of the canvas without changing its configured base color.
+  /// The fade ends well before the floating composer and navigation dock.
+  static Color ambientLight(Color canvas) => LunaColors.isLight(canvas)
+      ? Color.lerp(canvas, const Color(0xFFFFF9EE), .34)!
+      : Color.lerp(canvas, const Color(0xFF61505F), .17)!;
+}
+
+/// Opaque paper for reading. Refractive surfaces are reserved for controls
+/// floating above the content; they opt into glass separately.
+class LunaPaperStyle {
+  const LunaPaperStyle._({
+    required this.fill,
+    required this.border,
+    required this.ink,
+    required this.muted,
+    required this.accent,
+    required this.shadow,
+  });
+
+  final Color fill;
+  final Color border;
+  final Color ink;
+  final Color muted;
+  final Color accent;
+  final Color shadow;
+
+  static LunaPaperStyle of(BuildContext context) {
+    final canvas = LunaBackdropStyle.solidColorOf(context);
+    final light = canvas != null && LunaColors.isLight(canvas);
+    final fill = light
+        ? Color.lerp(LunaColors.paper, canvas, .10)!
+        : Color.lerp(
+            LunaColors.nightCard,
+            canvas ?? LunaColors.nightCard,
+            .16,
+          )!;
+    return LunaPaperStyle._(
+      fill: fill,
+      border: light ? LunaColors.paperBorder : const Color(0x20FFFFFF),
+      ink: light ? LunaColors.ivoryForeground : const Color(0xFFF2EFE9),
+      muted: light ? LunaColors.mutedInk : const Color(0xFFB6AFA7),
+      accent: LunaColors.accentOnFill(
+        Theme.of(context).colorScheme.primary,
+        fill,
+      ),
+      shadow: light ? const Color(0x0E4A3A28) : const Color(0x36000000),
+    );
+  }
+}
+
 enum LunaGlassTone {
   ambient(0.0),
   light(1.0),
@@ -108,6 +193,7 @@ class LunaBackdropStyle extends InheritedWidget {
     super.key,
     required this.solidColor,
     this.adaptiveGlass = true,
+    this.scenic = false,
     required super.child,
   });
 
@@ -116,6 +202,11 @@ class LunaBackdropStyle extends InheritedWidget {
   /// Opted-in surfaces use adaptive foregrounds. Existing fixed-light content
   /// needs a dark glass tint when displayed over a light canvas.
   final bool adaptiveGlass;
+  final bool scenic;
+
+  static bool scenicOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LunaBackdropStyle>()?.scenic ??
+      false;
 
   static Color? solidColorOf(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<LunaBackdropStyle>()
@@ -139,8 +230,14 @@ class LunaBackdropStyle extends InheritedWidget {
       : LunaColors.pureWhite;
 
   static Color pageForegroundOf(BuildContext context) {
-    final color = solidColorOf(context);
-    if (color == null) return LunaColors.primaryText;
+    final style = context
+        .dependOnInheritedWidgetOfExactType<LunaBackdropStyle>();
+    final color = style?.solidColor;
+    if (color == null) {
+      return style == null
+          ? Theme.of(context).colorScheme.onSurface
+          : LunaColors.pureWhite;
+    }
     if (color.computeLuminance() >= 0.30) return LunaColors.ivoryForeground;
     return LunaColors.onFill(color);
   }
@@ -155,7 +252,8 @@ class LunaBackdropStyle extends InheritedWidget {
   @override
   bool updateShouldNotify(LunaBackdropStyle oldWidget) =>
       solidColor != oldWidget.solidColor ||
-      adaptiveGlass != oldWidget.adaptiveGlass;
+      adaptiveGlass != oldWidget.adaptiveGlass ||
+      scenic != oldWidget.scenic;
 }
 
 const lunaDarkUiOverlayStyle = SystemUiOverlayStyle(
@@ -241,27 +339,38 @@ TextTheme buildLunaTextTheme({Color ink = LunaColors.primaryText}) {
   );
 }
 
-ThemeData buildLunaTheme({Color accentColor = LunaColors.sakuraPink}) {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: accentColor,
-    brightness: Brightness.light,
-  ).copyWith(
-    surface: LunaColors.defaultBackground,
-    onSurface: LunaColors.primaryText,
-    primary: accentColor,
-    onPrimary: LunaColors.onFill(accentColor),
-    secondary: LunaColors.coralSoft,
-    error: const Color(0xFFB3261E),
-    outlineVariant: LunaColors.paperBorder,
-  );
+ThemeData buildLunaTheme({
+  Color accentColor = LunaColors.sakuraPink,
+  Brightness brightness = Brightness.light,
+}) {
+  final dark = brightness == Brightness.dark;
+  final canvas = dark ? LunaColors.nightCanvas : LunaColors.defaultBackground;
+  final ink = dark ? const Color(0xFFF2EFE9) : LunaColors.primaryText;
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: accentColor,
+        brightness: brightness,
+      ).copyWith(
+        surface: canvas,
+        onSurface: ink,
+        primary: accentColor,
+        onPrimary: LunaColors.onFill(accentColor),
+        secondary: dark ? const Color(0xFFFFAA99) : LunaColors.coralSoft,
+        error: dark ? const Color(0xFFFFB4AB) : const Color(0xFFB3261E),
+        outlineVariant: dark ? const Color(0x25FFFFFF) : LunaColors.paperBorder,
+      );
   return ThemeData(
-    brightness: Brightness.light,
+    brightness: brightness,
     useMaterial3: true,
     fontFamily: 'MiSans',
-    scaffoldBackgroundColor: LunaColors.defaultBackground,
-    canvasColor: LunaColors.defaultBackground,
+    scaffoldBackgroundColor: canvas,
+    canvasColor: canvas,
     colorScheme: scheme,
-    textTheme: buildLunaTextTheme(),
+    textTheme: buildLunaTextTheme(ink: ink).copyWith(
+      bodySmall: LunaDesign.caption.copyWith(
+        color: dark ? const Color(0xFFB6AFA7) : LunaColors.mutedInk,
+      ),
+    ),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: accentColor,
       selectionColor: accentColor.withAlpha(0x45),

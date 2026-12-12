@@ -1,6 +1,6 @@
 # AAPT keeps the manifest components and constructors. JNI also resolves these names.
--keep class com.luna.luna.LunaNativeBridge { *; }
--keep class com.luna.luna.ProviderVpnObserver { *; }
+-keep class com.foryou.app.LunaNativeBridge { *; }
+-keep class com.foryou.app.ProviderVpnObserver { *; }
 
 # Keep RoomDatabase & WorkManager reflective classes intact under R8 fullMode.
 -keep class * extends androidx.room.RoomDatabase {

@@ -15,8 +15,8 @@ use super::{
     reply_quote, ChatTurnInput,
 };
 use crate::api::provider_config::{
-    is_html_content_type, upstream_status_message, ApiProtocol, ReasoningEffort,
-    MAX_ERROR_RESPONSE_BYTES, MAX_RESPONSE_BYTES,
+    gemini_model_endpoint, is_html_content_type, text_auth_failure, upstream_status_message,
+    ApiProtocol, ReasoningEffort, TextProviderOperation, MAX_ERROR_RESPONSE_BYTES, MAX_RESPONSE_BYTES,
 };
 use crate::chat_time::{parse_message_time, MessageGap};
 use crate::provider_endpoint::dns_error_message;
@@ -496,7 +496,9 @@ impl ChatModel<'_> {
     async fn post(&self, payload: &Value, stream_requested: bool, may_retry: bool) -> Attempt {
         let client = chat_client()?;
         let url = if self.protocol == ApiProtocol::Gemini {
-            std::borrow::Cow::Owned(self.endpoint.replace("{model}", self.model))
+            std::borrow::Cow::Owned(
+                gemini_model_endpoint(self.endpoint, self.model).map_err(|detail| (0, detail))?,
+            )
         } else {
             std::borrow::Cow::Borrowed(self.endpoint)
         };
@@ -544,6 +546,12 @@ impl ChatModel<'_> {
         })?;
         let status = response.status();
         let code = status.as_u16();
+        if code == 401 {
+            let (summary, detail) = text_auth_failure(
+                self.protocol, TextProviderOperation::Chat, !self.secret.is_empty(),
+            );
+            return Err((code, format!("{summary}：{detail}")).into());
+        }
         let content_type = response
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
@@ -1910,7 +1918,7 @@ mod tests {
         let padding = vec![b' '; limit - spaces.len() - explanation.len() - 1];
         let (result, _) = provider_exchange(
             vec![response(
-                401,
+                403,
                 &[
                     &spaces,
                     explanation.as_bytes(),
@@ -1924,7 +1932,7 @@ mod tests {
         )
         .await;
         let (status, detail) = result.unwrap_err();
-        assert_eq!(status, 401);
+        assert_eq!(status, 403);
         assert!(detail.contains("rejected [REDACTED]"), "{detail:?}");
         assert!(detail.ends_with('\u{fffd}'), "{detail:?}");
         assert!(!detail.contains(secret) && !detail.contains("unread tail"));
@@ -1956,15 +1964,32 @@ mod tests {
         let first = b"Token rejected:";
         let padding = vec![b' '; MAX_ERROR_RESPONSE_BYTES as usize - first.len() - partial_len];
         let (result, _) = provider_exchange(
-            vec![response(401, &[&padding, first, secret.as_bytes()])],
+            vec![response(403, &[&padding, first, secret.as_bytes()])],
             ReasoningEffort::Off,
             false,
             secret,
         )
         .await;
         let (status, detail) = result.unwrap_err();
-        assert_eq!(status, 401);
+        assert_eq!(status, 403);
         assert!(detail.ends_with("Token rejected:"), "{detail:?}");
+    }
+
+    #[tokio::test]
+    async fn chat_401_describes_the_operation_without_echoing_the_upstream_body() {
+        let (result, requests) = provider_exchange(
+            vec![response(401, &[br#"{"error":{"message":"partial-fixture-token"}}"#])],
+            ReasoningEffort::Off,
+            false,
+            "fixture-token-2468",
+        )
+        .await;
+        let (status, detail) = result.unwrap_err();
+        assert_eq!(status, 401);
+        assert!(detail.contains("OpenAI") && detail.contains("发送对话"));
+        assert!(detail.contains("已发送凭据"));
+        assert!(!detail.contains("fixture-token"));
+        assert_eq!(requests.len(), 1);
     }
 
     #[tokio::test]

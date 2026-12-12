@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'package:foryou/services/luna_rust_bridge.dart';
 import 'package:foryou/src/rust/api/provider_config.dart';
+import 'package:foryou/theme/foryou_role_art.dart';
 import 'package:foryou/theme/luna_responsive.dart';
 import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/liquid_glass_surface.dart';
@@ -16,6 +17,47 @@ import 'package:foryou/widgets/luna_glass_motion.dart';
 import 'package:foryou/widgets/luna_icons.dart';
 import 'package:foryou/widgets/luna_text_measurement.dart';
 import 'package:foryou/widgets/luna_wallpaper_availability.dart';
+
+class LunaPaperCard extends StatelessWidget {
+  const LunaPaperCard({
+    super.key,
+    required this.child,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final paper = LunaPaperStyle.of(context);
+    const radius = BorderRadius.all(Radius.circular(LunaDesign.cardRadius));
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: paper.shadow,
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: paper.fill,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: paper.border, width: LunaDesign.ruleWidth),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: DefaultTextStyle.merge(
+          style: LunaDesign.body.copyWith(color: paper.ink),
+          child: Padding(padding: padding, child: child),
+        ),
+      ),
+    );
+  }
+}
 
 class LunaSettingsPage extends StatelessWidget {
   const LunaSettingsPage({
@@ -127,10 +169,15 @@ class LunaSettingsPage extends StatelessWidget {
               ),
             ),
             Positioned(
-              left: safe.left,
-              right: safe.right,
+              left: 0,
+              right: 0,
               top: 0,
-              child: header,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: columnMax),
+                  child: header,
+                ),
+              ),
             ),
           ],
         ),
@@ -173,9 +220,12 @@ class LunaPageBackdrop extends StatelessWidget {
     required this.isChat,
     this.adaptiveGlass = false,
     this.preview,
+    this.roleSceneId,
     required this.child,
   });
 
+  static const roleAtmosphereKey = Key('foryou_chat_role_atmosphere');
+  final String? roleSceneId;
   final bool isChat;
   final bool adaptiveGlass;
   final AppearanceConfigDto? preview;
@@ -225,6 +275,7 @@ class LunaPageBackdrop extends StatelessWidget {
       child: LunaBackdropStyle(
         solidColor: hasImage ? null : baseColor,
         adaptiveGlass: isChat || adaptiveGlass,
+        scenic: roleSceneId != null,
         child: AnimatedContainer(
           duration: preview == null && !reduceMotion
               ? const Duration(milliseconds: 320)
@@ -234,6 +285,21 @@ class LunaPageBackdrop extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
+              IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        LunaDesign.ambientLight(baseColor),
+                        baseColor.withValues(alpha: 0),
+                      ],
+                      stops: const [0, .65],
+                    ),
+                  ),
+                ),
+              ),
               AnimatedSwitcher(
                 duration: reduceMotion
                     ? Duration.zero
@@ -256,6 +322,26 @@ class LunaPageBackdrop extends StatelessWidget {
                       )
                     : const SizedBox.shrink(key: ValueKey<String>('no_bg_img')),
               ),
+              if (roleSceneId case final id?)
+                IgnorePointer(
+                  child: RepaintBoundary(
+                    child: AnimatedContainer(
+                      key: roleAtmosphereKey,
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 320),
+                      curve: LunaGlassMotion.ease,
+                      decoration: BoxDecoration(
+                        gradient: ForYouRoleArt.chatAtmosphere(
+                          id,
+                          baseColor,
+                          light: !hasImage && LunaColors.isLight(baseColor),
+                          wallpaper: hasImage,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               body,
             ],
           ),
@@ -416,12 +502,8 @@ class _LunaGlassPageHeaderState extends State<LunaGlassPageHeader>
   static const Tolerance _morphTol = Tolerance(distance: 0.002, velocity: 0.01);
   static const Tolerance _widthTol = Tolerance(distance: 0.15, velocity: 0.5);
 
-  static const TextStyle _titleStyle = TextStyle(
-    fontSize: 18.0,
-    fontWeight: FontWeight.w700,
-    letterSpacing: 0.4,
-    shadows: <Shadow>[Shadow(color: Color(0xCC000000), blurRadius: 16.0)],
-  );
+  TextStyle get _titleStyle =>
+      widget.alignTitleStart ? LunaDesign.pageTitle : LunaDesign.sectionTitle;
 
   late final AnimationController _morphController;
   late final AnimationController _widthController;
@@ -596,16 +678,7 @@ class _LunaGlassPageHeaderState extends State<LunaGlassPageHeader>
       builder: (BuildContext context, AppearanceConfigDto cfg, _) {
         final pageForeground = LunaBackdropStyle.pageForegroundOf(context);
         final glassForeground = LunaBackdropStyle.glassForegroundOf(context);
-        final titleStyle = _titleStyle.copyWith(
-          color: pageForeground,
-          fontSize: widget.alignTitleStart ? 22.0 : 18.0,
-          fontWeight: widget.alignTitleStart
-              ? FontWeight.w700
-              : FontWeight.w600,
-          height: widget.alignTitleStart ? 1.0 : null,
-          letterSpacing: widget.alignTitleStart ? 0.3 : 0.4,
-          shadows: LunaColors.isLight(pageForeground) ? null : const [],
-        );
+        final titleStyle = _titleStyle.copyWith(color: pageForeground);
         final title = Text(
           widget.title,
           style: titleStyle,
@@ -1899,10 +1972,8 @@ class LunaSettingsRow extends StatelessWidget {
                               title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
+                              style: LunaDesign.rowTitle.copyWith(
                                 color: titleColor ?? foreground,
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w600,
                               ),
                             ),
                             if (sub.isNotEmpty) ...[
@@ -1911,9 +1982,8 @@ class LunaSettingsRow extends StatelessWidget {
                                 sub,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: foreground.withAlpha(0x9E),
-                                  fontSize: 12.5,
+                                style: LunaDesign.caption.copyWith(
+                                  color: foreground.withAlpha(0xAE),
                                 ),
                               ),
                             ],

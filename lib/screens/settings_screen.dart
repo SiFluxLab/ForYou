@@ -9,6 +9,7 @@ import 'package:foryou/screens/luna_diagnostics_screen.dart';
 import 'package:foryou/screens/luna_sticker_library_screen.dart';
 import 'package:foryou/screens/proactive_settings_screen.dart';
 import 'package:foryou/screens/role_settings_screen.dart';
+import 'package:foryou/services/luna_chat_sounds.dart';
 import 'package:foryou/services/luna_rust_bridge.dart';
 import 'package:foryou/services/luna_diagnostics.dart';
 import 'package:foryou/services/luna_sticker_library.dart';
@@ -21,6 +22,7 @@ import 'package:foryou/widgets/luna_floating_navigation_dock.dart';
 import 'package:foryou/widgets/luna_icons.dart';
 import 'package:foryou/widgets/tabler_icons.dart';
 import 'package:foryou/widgets/luna_glass_motion.dart';
+import 'package:foryou/widgets/luna_glass_switch.dart';
 import 'package:foryou/widgets/luna_glass_text_editor.dart';
 import 'package:foryou/widgets/luna_page_route.dart';
 import 'package:foryou/widgets/luna_update_island.dart';
@@ -40,6 +42,9 @@ class SettingsScreen extends StatefulWidget {
   static const Key stickerEntryKey = Key('luna_settings_sticker_entry');
   static const Key appearanceEntryKey = Key('luna_settings_appearance_entry');
   static const Key specialEntryKey = Key('luna_settings_special_entry');
+  static const Key soundMasterKey = Key('luna_settings_sound_master');
+  static const Key soundSendKey = Key('luna_settings_sound_send');
+  static const Key soundReceiveKey = Key('luna_settings_sound_receive');
   static const Key aboutRowKey = Key('luna_settings_about');
 
   @override
@@ -270,28 +275,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onBack: widget.embeddedInTab
             ? null
             : () => Navigator.of(context).maybePop(),
-        alignTitleStart: widget.embeddedInTab,
+        alignTitleStart: true,
       ),
       buildChildren: (BuildContext context) {
         return [
-          LiquidGlassCard(
-            borderRadius: 26,
+          LunaPaperCard(
             child: Column(
               children: [
                 ValueListenableBuilder(
                   valueListenable: LunaUserProfile.nickname,
                   builder: (_, nickname, _) => LunaSettingsRow(
                     rowKey: SettingsScreen.nicknameKey,
-                    icon: (color) =>
-                        Icon(TablerIcons.user, size: 20, color: color),
-                    title: nickname.isEmpty ? '用户昵称' : nickname,
+                    icon: (color) => Icon(
+                      TablerIcons.user,
+                      size: LunaDesign.rowIconSize,
+                      color: color,
+                    ),
+                    title: '用户昵称',
+                    trailingText: nickname,
                     onTap: () => _editNickname(context, nickname),
                   ),
                 ),
                 const LunaGlassCardDivider(),
                 LunaSettingsRow(
-                  icon: (color) =>
-                      Icon(TablerIcons.genderBigender, size: 20, color: color),
+                  icon: (color) => Icon(
+                    TablerIcons.genderBigender,
+                    size: LunaDesign.rowIconSize,
+                    color: color,
+                  ),
                   title: '性别',
                   showChevron: false,
                   verticalPadding: 9,
@@ -320,9 +331,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 18),
-          LiquidGlassCard(
-            borderRadius: 26.0,
+          const SizedBox(height: LunaDesign.sectionGap),
+          LunaPaperCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -330,7 +340,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   valueListenable: LunaRustBridge.personaLibrary,
                   builder: (_, library, _) => LunaSettingsRow(
                     rowKey: SettingsScreen.personaEntryKey,
-                    icon: (color) => LunaGlyph.persona(size: 20, color: color),
+                    icon: (color) => LunaGlyph.persona(
+                      size: LunaDesign.rowIconSize,
+                      color: color,
+                    ),
                     title: '人设集',
                     trailingText: '${library.cards.length} 张',
                     onTap: () => _pushScreen(const PersonaCollectionScreen()),
@@ -339,7 +352,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const LunaGlassCardDivider(indent: 52),
                 LunaSettingsRow(
                   rowKey: SettingsScreen.memoryEntryKey,
-                  icon: (color) => LunaGlyph.memory(size: 20, color: color),
+                  icon: (color) => LunaGlyph.memory(
+                    size: LunaDesign.rowIconSize,
+                    color: color,
+                  ),
                   title: '记忆集',
                   onTap: () => _pushScreen(const MemoryCollectionScreen()),
                 ),
@@ -348,7 +364,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   listenable: LunaStickerLibrary.ai.changes,
                   builder: (_, _) => LunaSettingsRow(
                     rowKey: SettingsScreen.stickerEntryKey,
-                    icon: (color) => LunaGlyph.sticker(size: 20, color: color),
+                    icon: (color) => LunaGlyph.sticker(
+                      size: LunaDesign.rowIconSize,
+                      color: color,
+                    ),
                     title: '表情集',
                     trailingText: '${LunaStickerLibrary.ai.items.length} 张',
                     onTap: () =>
@@ -358,7 +377,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: LunaDesign.sectionGap),
           _settingsCapsule(
             LunaSettingsRow(
               rowKey: SettingsScreen.appearanceEntryKey,
@@ -367,7 +386,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTap: () => _pushScreen(const AppearanceScreen()),
             ),
           ),
-          const SizedBox(height: 18.0),
+          const SizedBox(height: LunaDesign.sectionGap),
           _settingsCapsule(
             LunaSettingsRow(
               rowKey: SettingsScreen.specialEntryKey,
@@ -376,14 +395,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTap: () => _pushScreen(const SpecialSettingsScreen()),
             ),
           ),
-          const SizedBox(height: 18.0),
-
-          LiquidGlassCard(
-            borderRadius: 26.0,
-            rimIntensity: 0.56,
-            frostStrength: 0.40,
-            rimAngleRad: -0.98,
-            rimSpread: 0.08,
+          const SizedBox(height: LunaDesign.sectionGap),
+          LunaPaperCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -422,7 +435,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   builder: (_, snapshot) => Builder(
                     builder: (anchor) => LunaSettingsRow(
                       rowKey: SettingsScreen.aboutRowKey,
-                      icon: (color) => LunaGlyph.info(size: 20, color: color),
+                      icon: (color) => LunaGlyph.info(
+                        size: LunaDesign.rowIconSize,
+                        color: color,
+                      ),
                       title: '关于 ForYou',
                       trailingText: snapshot.data == null
                           ? null
@@ -434,7 +450,125 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
+          const SizedBox(height: LunaDesign.sectionGap),
+          const _ChatSoundSettings(),
         ];
+      },
+    );
+  }
+}
+
+class _ChatSoundSettings extends StatefulWidget {
+  const _ChatSoundSettings();
+
+  @override
+  State<_ChatSoundSettings> createState() => _ChatSoundSettingsState();
+}
+
+class _ChatSoundSettingsState extends State<_ChatSoundSettings> {
+  final _sounds = LunaChatSounds.instance;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_sounds.load());
+  }
+
+  Future<void> _save(LunaChatSoundPreferences settings) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final saved = await _sounds.save(settings);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (!saved) showLunaToast(context, '音效设置未保存', isError: true);
+  }
+
+  Widget _row(
+    Key key,
+    String label,
+    bool value,
+    ValueChanged<bool>? onChanged, {
+    String? subtitle,
+  }) => LunaSettingsRow(
+    icon: (color) => switch (key) {
+      SettingsScreen.soundSendKey => LunaGlyph.upArrow(color: color),
+      SettingsScreen.soundReceiveKey => LunaGlyph.downArrow(color: color),
+      _ => LunaGlyph.voiceWave(color: color, size: LunaDesign.rowIconSize),
+    },
+    title: label,
+    subtitle: subtitle,
+    showChevron: false,
+    onTap: null,
+    trailing: LunaGlassSwitch(
+      key: key,
+      value: value,
+      onChanged: onChanged,
+      semanticsLabel: label,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: _sounds.preferences,
+      builder: (_, settings, _) {
+        final available = settings != null && !_saving;
+        final preferences = settings ?? const LunaChatSoundPreferences();
+        final controlsEnabled = available && preferences.enabled;
+        return LunaPaperCard(
+          child: Column(
+            children: [
+              _row(
+                SettingsScreen.soundMasterKey,
+                '聊天音效',
+                preferences.enabled,
+                !available
+                    ? null
+                    : (value) => _save(
+                        LunaChatSoundPreferences(
+                          enabled: value,
+                          send: preferences.send,
+                          receive: preferences.receive,
+                        ),
+                      ),
+                subtitle: settings == null
+                    ? '此平台的本地音效不可用'
+                    : '仅在当前聊天播放 · 使用媒体音量',
+              ),
+              const LunaGlassCardDivider(),
+              _row(
+                SettingsScreen.soundSendKey,
+                '发送音效',
+                preferences.send,
+                !controlsEnabled
+                    ? null
+                    : (value) => _save(
+                        LunaChatSoundPreferences(
+                          enabled: true,
+                          send: value,
+                          receive: preferences.receive,
+                        ),
+                      ),
+              ),
+              const LunaGlassCardDivider(),
+              _row(
+                SettingsScreen.soundReceiveKey,
+                '收到音效',
+                preferences.receive,
+                !controlsEnabled
+                    ? null
+                    : (value) => _save(
+                        LunaChatSoundPreferences(
+                          enabled: true,
+                          send: preferences.send,
+                          receive: value,
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        );
       },
     );
   }

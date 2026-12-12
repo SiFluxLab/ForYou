@@ -88,7 +88,12 @@ class _LunaGroupChatScreenState extends State<LunaGroupChatScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    ModalRoute.isCurrentOf(context);
+    final route = ModalRoute.of(context);
+    _groups.chatSoundVisibility.attach(
+      _id,
+      this,
+      () => mounted && !_leaving && route?.isCurrent == true,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _updateVisibility();
     });
@@ -131,6 +136,7 @@ class _LunaGroupChatScreenState extends State<LunaGroupChatScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _groups.chatSoundVisibility.detach(_id, this);
     _composer.dispose();
     _feed.dispose();
     _query.dispose();
@@ -402,6 +408,7 @@ class _LunaGroupChatScreenState extends State<LunaGroupChatScreen>
         resizeToAvoidBottomInset: false,
         body: LunaPageBackdrop(
           isChat: true,
+          roleSceneId: 'group:$_id',
           adaptiveGlass: true,
           child: ListenableBuilder(
             listenable: _groups,

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64, PlatformInt64Util;
@@ -12,6 +13,7 @@ import 'package:foryou/luna_chat_engine.dart';
 import 'package:foryou/models/luna_chat_models.dart';
 import 'package:foryou/screens/luna_chat_list_screen.dart';
 import 'package:foryou/screens/luna_group_chat_screen.dart';
+import 'package:foryou/services/luna_chat_sounds.dart';
 import 'package:foryou/services/luna_chat_storage.dart';
 import 'package:foryou/services/luna_group_chats.dart';
 import 'package:foryou/services/luna_photo_picker.dart';
@@ -27,8 +29,10 @@ import 'package:foryou/src/rust/frb_generated.dart';
 import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/liquid_glass_input_bar.dart';
 import 'package:foryou/widgets/luna_chat_feed.dart';
+import 'package:foryou/widgets/luna_cover_file_image.dart';
 import 'package:foryou/widgets/luna_group_mention_picker.dart';
 
+import 'support/foryou_deck_fixture.dart';
 import 'support/luna_test_io.dart';
 
 const _oak = 'group_oak';
@@ -628,6 +632,161 @@ void main() {
   });
 
   testWidgets(
+    'group sounds follow committed messages, not history or each bubble',
+    (tester) async {
+      const channel = MethodChannel('com.foryou.app/chat_sounds');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final played = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'getSettings') return {'enabled': true};
+        if (call.method == 'play') played.add(call.arguments as String);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      chats.dispose();
+      final sounds = LunaChatSounds(isResumed: () => true);
+      await sounds.load();
+      chats = LunaGroupChats(LunaComposerDrafts(), chatSounds: sounds);
+      final owner = Object();
+      api.speakers = (_) => ['lin'];
+      chats.chatSoundVisibility.attach(_oak, owner, () => true);
+      api.history(_oak).add(_row('old', 1, '历史消息', card: 'lin'));
+      await _open(tester, chats, _oak);
+      expect(played, isEmpty);
+
+      api.history(_oak).add(_row('synced', 2, '同步补齐', card: 'lin'));
+      var synced = false;
+      unawaited(
+        chats
+            .consumeProactiveMessages(_oak, {'synced'})
+            .then((_) => synced = true),
+      );
+      await pumpUntilIo(tester, () => synced);
+      expect(played, isEmpty);
+
+      await _send(tester, chats, _oak, '现在聊');
+      expect(played, ['send']);
+      await _advance(tester, () => api.committed.length >= 2);
+      await pumpUntilIo(tester, () => api.observations.isNotEmpty);
+      expect(played, ['send', 'receive']);
+
+      await _send(tester, chats, _oak, '下一轮');
+      chats.setForeground(false);
+      final previous = api.committed.length;
+      await _advance(tester, () => api.committed.length > previous);
+      expect(played, ['send', 'receive', 'send']);
+      chats.setForeground(true);
+      await _advance(tester, () => api.committed.length >= previous + 2);
+      await pumpUntilIo(tester, () => api.observations.length >= 2);
+      expect(played, ['send', 'receive', 'send']);
+    },
+  );
+
+  testWidgets(
+    'group photo send and archive recovery open the matching originals',
+    (tester) async {
+      api.speakers = (_) => [];
+      await _open(tester, chats, _oak);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildLunaTheme(),
+          home: LunaGroupChatScreen(
+            details: chats.detailsFor(_oak)!,
+            groups: chats,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final picked = [
+        for (final (index, png) in const [
+          'iVBORw0KGgoAAAANSUhEUgAAABEAAAALCAIAAAAWQvFQAAAAFElEQVR4nGP438JDKmIY1TOqB4gAY40jhb6GhwYAAAAASUVORK5CYII=',
+          'iVBORw0KGgoAAAANSUhEUgAAAB0AAAALCAIAAAAMfhHeAAAAGElEQVR4nGPQbeGhBWIYNXfU3FFz6WYuAIqm64Se0tlDAAAAAElFTkSuQmCC',
+        ].indexed)
+          LunaPickedPhoto(
+            path: (File(
+              '${root.path}/picked_$index.png',
+            )..writeAsBytesSync(base64Decode(png))).path,
+            name: 'picked_$index.png',
+          ),
+      ];
+      await _send(tester, chats, _oak, '群照片', photos: picked);
+      await tester.pumpAndSettle();
+      final sent = chats.messagesFor(_oak).first;
+      expect(sent.text, '群照片');
+      expect(
+        sent.photos.map((photo) => photo.name),
+        picked.map((photo) => photo.name),
+      );
+      for (final source in picked) {
+        expect(
+          sent.photos.map((photo) => photo.path),
+          isNot(contains(source.path)),
+        );
+        File(source.path).deleteSync();
+      }
+
+      Future<void> openPhoto(LunaPickedPhoto photo, int width) async {
+        final tile = find.byWidgetPredicate(
+          (widget) => widget is LunaCoverFileImage && widget.path == photo.path,
+        );
+        expect(tile.hitTestable(), findsOneWidget);
+        await tester.tap(tile);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        final viewer = find.byType(InteractiveViewer);
+        expect(viewer, findsOneWidget);
+        final raw = find.descendant(
+          of: viewer,
+          matching: find.byType(RawImage),
+        );
+        await pumpUntilIo(
+          tester,
+          () =>
+              raw.evaluate().length == 1 &&
+              tester.renderObject<RenderImage>(raw).image != null,
+        );
+        expect(tester.renderObject<RenderImage>(raw).image!.width, width);
+        await tester.tap(find.bySemanticsLabel('关闭图片'));
+        await tester.pumpAndSettle();
+      }
+
+      await openPhoto(sent.photos.last, 29);
+      // Read the message-owned manifest directly, independently of the mirrored feed.
+      List<LunaPickedPhoto>? recovered;
+      unawaited(
+        LunaChatStorage.loadGroupPhotos(
+          _oak,
+          sent.id,
+        ).then((value) => recovered = value),
+      );
+      await pumpUntilIo(tester, () => recovered != null);
+      expect(recovered, sent.photos);
+      List<LunaChatMessage>? restored;
+      unawaited(
+        LunaGroupBridge.syncMessages(_oak).then((value) => restored = value),
+      );
+      await pumpUntilIo(tester, () => restored != null);
+      expect(restored!.first.photos, recovered);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LunaChatFeed(
+              conversationId: _oak,
+              groupSpeakerFor: (_) => (name: '群友', avatarPath: ''),
+              groupUserName: '我',
+              messages: restored!,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await openPhoto(restored!.first.photos.first, 17);
+      await _snapshot(tester, _oak);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'sending everyone mentions keeps one feed with the keyboard open',
     (tester) async {
       tester.view.physicalSize = const Size(411, 923);
@@ -723,14 +882,32 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final row = find.byWidgetPredicate(
-        (widget) =>
-            widget is Text && widget.textSpan?.toPlainText() == '[草稿] 未发出的草稿',
+      final front = find.byKey(
+        LunaChatListScreen.roleTileKey(LunaRustBridge.defaultCharacterCardId),
       );
-      final TextSpan span = tester.widget<Text>(row).textSpan! as TextSpan;
+      final row = find.descendant(
+        of: front,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Text && widget.textSpan?.toPlainText() == '[草稿] 未发出的草稿',
+        ),
+      );
+      final span = tester.widget<Text>(row).textSpan! as TextSpan;
+      // The default role uses apricot paper. The contrast target is the
+      // darkest light-paper stop, or the brightest dark-paper stop plus gloss.
+      final ticketFill = LunaColors.isLight(canvas)
+          ? Color.lerp(const Color(0xFFF9E7D2), const Color(0xFFE6BDA1), .42)!
+          : Color.alphaBlend(
+              const Color(0x2AFFFFFF),
+              Color.lerp(
+                const Color(0xFF342C36),
+                const Color(0xFF653C35),
+                .38,
+              )!,
+            );
       expect(
         (span.children!.first as TextSpan).style!.color,
-        LunaColors.accentOnFill(accent, canvas),
+        LunaColors.accentOnFill(accent, ticketFill),
       );
     }
   });
@@ -810,7 +987,17 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('[有人@我] 云: 刚好看到', findRichText: true), findsOneWidget);
+      final group = await selectForYouTicket(
+        tester,
+        LunaChatListScreen.groupTileKey(_oak),
+      );
+      expect(
+        find.descendant(
+          of: group,
+          matching: find.text('[有人@我] 云: 刚好看到', findRichText: true),
+        ),
+        findsOneWidget,
+      );
 
       await _open(tester, groups, _oak);
       expect(groups.entryUnreadMessageFor(_oak), mention.messageId);

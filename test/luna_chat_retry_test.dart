@@ -27,7 +27,9 @@ import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/liquid_glass_input_bar.dart';
 import 'package:foryou/widgets/luna_chat_feed.dart';
 import 'package:foryou/widgets/luna_top_status_pill.dart';
+import 'package:foryou/widgets/foryou_role_deck.dart';
 
+import 'support/foryou_deck_fixture.dart';
 import 'support/luna_test_io.dart';
 import 'support/private_chat_fixture.dart';
 
@@ -306,7 +308,7 @@ void _withTwoRoles(String secondId, String secondName) {
 Future<void> _switchToRole(WidgetTester tester, String cardId) async {
   await tester.tap(find.byKey(LunaChatScreen.backButtonKey));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(LunaChatListScreen.roleTileKey(cardId)));
+  await tapForYouRole(tester, cardId);
   await tester.pumpAndSettle();
   await waitForComposer(tester);
 }
@@ -329,9 +331,7 @@ Future<void> _mount(
   });
   await tester.pumpAndSettle();
   final targetCardId = cardId ?? LunaRustBridge.activeCharacterCard.id;
-  final tile = find.byKey(LunaChatListScreen.roleTileKey(targetCardId));
-  await pumpUntilIo(tester, () => tile.evaluate().isNotEmpty);
-  await tester.tap(tile);
+  await tapForYouRole(tester, targetCardId);
   await tester.pumpAndSettle();
   await waitForComposer(tester);
   if (settleAfterOpen) await tester.pumpAndSettle();
@@ -1816,7 +1816,7 @@ void main() {
     }
     expect(find.byType(Badge), findsOneWidget);
     expect(find.text('[图片]'), findsOneWidget);
-    await tester.tap(find.byKey(LunaChatListScreen.roleTileKey(cardId)));
+    await tapForYouRole(tester, cardId);
     await tester.pumpAndSettle();
     expect(_retry('msg_1'), findsNothing);
     expect(_feedMessages(tester).last.isUser, isFalse);
@@ -1918,43 +1918,47 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final moving = find.text('新消息角色');
-    final pinnedName = find.text(LunaRustBridge.displayNameFor(defaultCard.id));
-    final readName = find.text('已读角色');
-    final badge = find.descendant(
-      of: find.byKey(LunaChatListScreen.roleTileKey(unreadCardId)),
-      matching: find.byType(Badge),
+    final moving = find.byKey(LunaChatListScreen.roleTileKey(unreadCardId));
+    final pinnedCard = find.byKey(
+      LunaChatListScreen.roleTileKey(defaultCard.id),
     );
-    final before = tester.getTopLeft(moving).dy;
-    final firstUnpinned = tester.getTopLeft(readName).dy;
-    final top = tester.getTopLeft(pinnedName).dy;
-    expect(top, lessThan(firstUnpinned));
-    expect(firstUnpinned, lessThan(before));
-    expect(find.text('最后一条可见消息'), findsOneWidget);
-    expect(find.text('尚未投递的消息'), findsNothing);
+    final readCard = find.byKey(LunaChatListScreen.roleTileKey(readCardId));
+    final next = find.byKey(ForYouRoleDeck.nextKey);
+    final previous = find.byKey(ForYouRoleDeck.previousKey);
+    final badge = find.descendant(of: moving, matching: find.byType(Badge));
+    Future<void> step(Finder control) async {
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+    }
+
+    expect(pinnedCard, findsOneWidget);
+    await step(next);
+    expect(readCard, findsOneWidget);
+    await step(next);
+    expect(moving, findsOneWidget);
+    expect(
+      find.descendant(
+        of: moving,
+        matching: find.text('最后一条可见消息', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('尚未投递的消息', findRichText: true), findsNothing);
 
     update(() => hasUnread = true);
-    await tester.pump();
-    expect(badge, findsOneWidget);
-    expect(tester.getTopLeft(moving).dy, closeTo(before, 1));
-    await tester.pump(const Duration(milliseconds: 16));
-    await tester.pump(const Duration(milliseconds: 80));
-    expect(tester.getTopLeft(pinnedName).dy, closeTo(top, 1));
-    expect(
-      tester.getTopLeft(moving).dy,
-      inExclusiveRange(firstUnpinned, before),
-    );
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(pinnedName).dy, closeTo(top, 1));
-    expect(tester.getTopLeft(moving).dy, closeTo(firstUnpinned, 1));
-    expect(tester.getTopLeft(readName).dy, closeTo(before, 1));
-
+    expect(moving, findsOneWidget); // Selection survives the new sort position.
+    expect(badge, findsOneWidget);
+    await step(previous);
+    expect(pinnedCard, findsOneWidget);
+    await step(next);
+    expect(moving, findsOneWidget);
     await tester.tap(moving);
     await tester.pumpAndSettle();
+    expect(moving, findsOneWidget);
     expect(badge, findsNothing);
-    expect(tester.getTopLeft(pinnedName).dy, closeTo(top, 1));
-    expect(tester.getTopLeft(readName).dy, closeTo(firstUnpinned, 1));
-    expect(tester.getTopLeft(moving).dy, closeTo(before, 1));
+    await step(previous);
+    expect(readCard, findsOneWidget);
   });
 
   testWidgets(

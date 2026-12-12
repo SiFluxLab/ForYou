@@ -14,6 +14,7 @@ class MainActivity : FlutterActivity() {
     private val vault = LunaVaultBridge(this, tasks, media)
     private val updates = LunaUpdateBridge(this, tasks)
     private val background = LunaBackgroundBridge(this, tasks)
+    private val chatSounds = LunaChatSoundBridge(this)
 
     private var providerVpnObserver: ProviderVpnObserver? = null
 
@@ -42,6 +43,7 @@ class MainActivity : FlutterActivity() {
         media.configure(flutterEngine)
         vault.configure(flutterEngine)
         background.configure(flutterEngine)
+        chatSounds.configure(flutterEngine)
     }
 
     override fun onStart() {
@@ -53,6 +55,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        chatSounds.setResumed(true)
         LunaForegroundState.isAppInForeground = true
         LunaForegroundState.activeRoleCardId?.let { activeId ->
             LunaNotificationManager.clearRoleNotification(this, activeId)
@@ -60,6 +63,16 @@ class MainActivity : FlutterActivity() {
         LunaForegroundState.activeGroupId?.let { groupId ->
             LunaNotificationManager.clearGroupNotification(this, groupId)
         }
+    }
+
+    override fun onPause() {
+        chatSounds.setResumed(false)
+        super.onPause()
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        chatSounds.close()
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onStop() {

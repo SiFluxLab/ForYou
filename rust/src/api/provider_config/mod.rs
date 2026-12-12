@@ -17,7 +17,8 @@ pub(crate) use character::{
 };
 pub(crate) use http::{
     apply_reqwest_auth_headers, block_on_http, elapsed_ms, external_image_http_client,
-    image_provider_http_client, is_html_content_type, provider_http_client, read_bounded_bytes,
+    gemini_model_endpoint, image_provider_http_client, is_html_content_type, provider_http_client,
+    read_bounded_bytes, text_auth_failure, TextProviderOperation,
     redact_secret, send_json_request, upstream_status_message, MAX_ERROR_RESPONSE_BYTES,
     MAX_RESPONSE_BYTES,
 };

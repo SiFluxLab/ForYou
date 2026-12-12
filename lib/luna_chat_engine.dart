@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:foryou/models/luna_chat_models.dart';
 import 'package:foryou/chat/luna_role_chat_actions.dart';
 import 'package:foryou/services/luna_background_bridge.dart';
+import 'package:foryou/services/luna_chat_sounds.dart';
 import 'package:foryou/services/luna_chat_storage.dart';
 import 'package:foryou/services/luna_diagnostics.dart';
 import 'package:foryou/services/luna_group_chats.dart';
@@ -55,7 +56,10 @@ class LunaChatEngine extends ChangeNotifier {
     this.chatCompletion,
     this.onToast,
     int Function()? monotonicMs,
-  }) : _nowMs = monotonicMs ?? _monotonicClock() {
+    LunaChatSounds? chatSounds,
+  }) : _nowMs = monotonicMs ?? _monotonicClock(),
+       _chatSounds = chatSounds ?? LunaChatSounds.instance {
+    if (chatSounds != null) unawaited(chatSounds.load());
     _historyReady = _hydratePersistedChatHistory();
     LunaRustBridge.syncHistoryBeforeMemoryRefresh = _memoryRefreshSync;
     LunaRoleChatActions.clearRoleChat = clearRoleChat;
@@ -76,6 +80,7 @@ class LunaChatEngine extends ChangeNotifier {
   String? _followupAnchor;
   int? _editingUntil;
   bool _foreground = true;
+  int? _soundResumedAtMs;
 
   static const int _encodedPhotoCacheBudget = 8 * 1024 * 1024;
   static const int _reactionLeadMs = 240;
@@ -105,7 +110,12 @@ class LunaChatEngine extends ChangeNotifier {
   (String?, int, int) _queuedHistoryState = (null, 0, 0);
   Map<String, LunaChatPreview> _historyPreviews = const {};
   final LunaComposerDrafts _composerDrafts = LunaComposerDrafts();
-  late final LunaGroupChats groupChats = LunaGroupChats(_composerDrafts);
+  final LunaChatSounds _chatSounds;
+  final chatSoundVisibility = LunaChatSoundVisibility();
+  late final LunaGroupChats groupChats = LunaGroupChats(
+    _composerDrafts,
+    chatSounds: _chatSounds,
+  );
   final Map<String, bool> _queuedMaintenance = {};
   final Set<String> _maintaining = {};
   final _memoryIndexing = <String, Future<int?>>{};
@@ -221,7 +231,10 @@ class LunaChatEngine extends ChangeNotifier {
   }
 
   void handleLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed && !_foreground) _soundResumedAtMs = _epochMs();
+    _foreground = resumed;
+    chatSoundVisibility.setForeground(_foreground);
     groupChats.setForeground(_foreground);
     if (!_foreground) _invalidateFollowupView();
     if (state == AppLifecycleState.hidden ||
@@ -753,6 +766,7 @@ class LunaChatEngine extends ChangeNotifier {
 
   void chatRouteCovered(String card) {
     if (_openCardId != card) return;
+    chatSoundVisibility.invalidate(card);
     _openCardId = null;
     _refreshTopPillForCurrentRole();
     _invalidateFollowupView(card);
@@ -989,9 +1003,17 @@ class LunaChatEngine extends ChangeNotifier {
         LunaEvent.backgroundFailed,
       );
     }
+    final soundView = chatSoundVisibility.capture(cardId);
     _emit();
 
     final saved = _persistChatChanges();
+    if (soundView != null) {
+      _chatSounds.onMessage(
+        LunaChatSound.send,
+        isVisible: () => !_disposed && soundView(),
+        committed: LunaChatStorage.isPersistenceAvailable ? saved : null,
+      );
+    }
     if (interrupted != null) {
       if (current.any(
         (m) =>

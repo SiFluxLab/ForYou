@@ -780,6 +780,12 @@ abstract final class _LunaModelBridge {
         '',
       );
     }
+    if (image == null && protocol == ApiProtocol.gemini) {
+      path = path.replaceFirst(
+        RegExp(r'/models/[^/:]+:(generateContent|streamGenerateContent)$'),
+        '',
+      );
+    }
     path = path.replaceFirst(
       RegExp(r'/(chat/completions|responses|messages|models)$'),
       '',

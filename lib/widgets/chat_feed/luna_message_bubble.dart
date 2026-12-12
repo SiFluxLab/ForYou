@@ -280,12 +280,7 @@ class _LunaMessageBubbleState extends State<_LunaMessageBubble>
     child: child,
   );
 
-  static const TextStyle _bubbleTextStyle = TextStyle(
-    fontSize: 16.0,
-    height: 1.42,
-    fontWeight: FontWeight.w400,
-    letterSpacing: 0.15,
-  );
+  static const TextStyle _bubbleTextStyle = LunaDesign.message;
 
   static final RegExp _tokenRegex = RegExp(
     '[^\\s，。！？、；：,.!?\\n()（）「」『』“”‘’"\'—…·~～【】\\[\\]]+',

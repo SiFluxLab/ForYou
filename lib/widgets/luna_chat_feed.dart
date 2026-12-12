@@ -158,8 +158,7 @@ class _LunaChatFeedState extends State<LunaChatFeed>
   // Landscape / short viewports compress the floating header and composer
   // clearances, so these are resolved from the current window instead of
   // being portrait-only constants.
-  double get _topControlsClearance =>
-      LunaResponsive.chatTopClearance(context);
+  double get _topControlsClearance => LunaResponsive.chatTopClearance(context);
   double get _bottomFeedClearance =>
       LunaResponsive.chatBottomClearance(context);
 
@@ -944,7 +943,9 @@ class _LunaChatFeedState extends State<LunaChatFeed>
           0.0,
           viewportHeight,
         );
+    final scenicBackdrop = LunaBackdropStyle.scenicOf(context);
     if (!_hasCustomChatWallpaper &&
+        !scenicBackdrop &&
         _softEdgeHShader != null &&
         _softEdgeVShader != null &&
         ui.ImageFilter.isShaderFilterSupported &&
@@ -973,7 +974,9 @@ class _LunaChatFeedState extends State<LunaChatFeed>
         ),
       );
     }
-    if (_hasCustomChatWallpaper) {
+    // Let the shared role gradient show through instead of compositing an
+    // opaque solid canvas over it. Keep the optical blur for solid feeds.
+    if (_hasCustomChatWallpaper || scenicBackdrop) {
       return ShaderMask(
         blendMode: BlendMode.dstIn,
         shaderCallback: (bounds) => _buildEdgeDissolveShader(

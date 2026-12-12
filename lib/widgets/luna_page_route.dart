@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:foryou/services/luna_rust_bridge.dart';
 import 'package:foryou/widgets/liquid_glass_surface.dart';
@@ -14,18 +17,43 @@ class LunaGlassPageRoute<T> extends PageRoute<T> {
   final WidgetBuilder builder;
 
   double? _popVelocity;
-
-  /// 0 = page fully on screen, 1 = dragged fully off. Driven by Android's
-  /// predictive back gesture instead of the route animation, because the
-  /// platform reports drag progress (0 at the edge) while our transition reads
-  /// route visibility (1 = visible).
-  final ValueNotifier<double> _backDrag = ValueNotifier<double>(0.0);
   bool _backActive = false;
+  bool _edgeDragActive = false;
+  bool _ownsUserGesture = false;
+  SwipeEdge? _backSwipeEdge;
+  bool _observesSystemBack = false;
 
   bool get _reduceMotion {
     final nav = navigator;
     return nav != null &&
         (MediaQuery.maybeDisableAnimationsOf(nav.context) ?? false);
+  }
+
+  bool get _canStartBackGesture {
+    final nav = navigator;
+    return nav != null &&
+        isCurrent &&
+        !nav.userGestureInProgress &&
+        popDisposition == RoutePopDisposition.pop &&
+        popGestureEnabled &&
+        !_reduceMotion &&
+        !(MediaQuery.maybeOf(nav.context)?.accessibleNavigation ?? false);
+  }
+
+  @override
+  void install() {
+    super.install();
+    // The system channel dispatches to binding observers, not to routes. Like
+    // WidgetsApp's ordinary system back, this observer targets the root
+    // navigator. A nested navigator can instead handle the normal pop via
+    // NavigatorPopHandler, whose PopScope vetoes this route's preview.
+    final nav = navigator!;
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        identical(Navigator.maybeOf(nav.context, rootNavigator: true), nav)) {
+      _LunaPredictiveBackObserver.instance.addRoute(this);
+      _observesSystemBack = true;
+    }
   }
 
   @override
@@ -42,6 +70,23 @@ class LunaGlassPageRoute<T> extends PageRoute<T> {
 
   @override
   bool get maintainState => true;
+
+  // MaterialPageRoute (including MaterialApp's home) only links its secondary
+  // animation to a custom route with a delegate. The home parallax host reads
+  // the animation directly; no additional Material transition is needed.
+  @override
+  DelegatedTransitionBuilder? get delegatedTransition =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+      ? _keepUnderlyingTransition
+      : null;
+
+  static Widget? _keepUnderlyingTransition(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    bool allowSnapshotting,
+    Widget? child,
+  ) => null;
 
   @override
   Duration get transitionDuration => const Duration(milliseconds: 350);
@@ -60,42 +105,102 @@ class LunaGlassPageRoute<T> extends PageRoute<T> {
     );
   }
 
+  bool _startSystemBack(PredictiveBackEvent event) {
+    if (event.isButtonEvent || !_canStartBackGesture) return false;
+    _backSwipeEdge = event.swipeEdge;
+    handleStartBackGesture(progress: 1.0 - event.progress);
+    return true;
+  }
+
   @override
-  void handleStartBackGesture({double progress = 0.0}) {
-    if (!isCurrent || isFirst) return;
+  void handleStartBackGesture({double progress = 1.0}) {
+    if (!_canStartBackGesture) return;
+    _backSwipeEdge ??= SwipeEdge.left;
     _backActive = true;
-    _backDrag.value = 0.0;
-    navigator?.didStartUserGesture();
+    _startUserGesture();
+    handleUpdateBackGestureProgress(progress: progress);
   }
 
   @override
   void handleUpdateBackGestureProgress({required double progress}) {
-    if (!_backActive) return;
-    _backDrag.value = progress.clamp(0.0, 1.0);
+    if (!_backActive || !isCurrent) return;
+    // Like Flutter's predictive transitions builder, the observer passes
+    // visibility rather than drag progress. The same animation also drives
+    // the destination route's secondary animation while the finger moves.
+    controller!.value = progress.clamp(0.0, 1.0);
   }
 
   @override
   void handleCancelBackGesture() {
     if (!_backActive) return;
     _backActive = false;
-    _backDrag.value = 0.0;
-    navigator?.didStopUserGesture();
+    unawaited(_restoreAfterGesture());
   }
 
   @override
   void handleCommitBackGesture() {
     if (!_backActive) return;
     _backActive = false;
-    // The system already moved the page with the finger; finish the visual
-    // hand-off and let the normal pop transition reveal the route underneath.
-    _backDrag.value = 1.0;
+    unawaited(_commitGesture());
+  }
+
+  void _startUserGesture() {
+    _ownsUserGesture = true;
+    navigator!.didStartUserGesture();
+  }
+
+  void _stopUserGesture() {
+    if (!_ownsUserGesture) return;
+    _ownsUserGesture = false;
     navigator?.didStopUserGesture();
-    navigator?.pop();
+  }
+
+  Future<void> _commitGesture({double? velocity}) async {
+    try {
+      final nav = navigator;
+      if (nav != null && isCurrent) {
+        _popVelocity = velocity;
+        // A PopScope, local history entry or nested NavigatorPopHandler can be
+        // added during a drag. Let Navigator recheck and handle it normally.
+        await nav.maybePop<T>();
+      }
+    } finally {
+      _popVelocity = null;
+      if (isActive) {
+        await _restoreAfterGesture(velocity: velocity);
+      } else {
+        _stopUserGesture();
+      }
+    }
+  }
+
+  Future<void> _restoreAfterGesture({double? velocity}) async {
+    if (!isActive) {
+      _stopUserGesture();
+      return;
+    }
+    try {
+      await LunaGlassMotion.settle(
+        controller!,
+        1,
+        spring: LunaGlassMotion.navigation,
+        velocity: velocity,
+        disableAnimations: _reduceMotion,
+      ).orCancel;
+    } on TickerCanceled {
+      // The route can be popped or removed before the spring settles.
+    } finally {
+      if (isActive && controller!.isCompleted) _backSwipeEdge = null;
+      _stopUserGesture();
+    }
   }
 
   @override
   void dispose() {
-    _backDrag.dispose();
+    if (_observesSystemBack) {
+      _LunaPredictiveBackObserver.instance.removeRoute(this);
+    }
+    _stopUserGesture();
     super.dispose();
   }
 
@@ -112,69 +217,59 @@ class LunaGlassPageRoute<T> extends PageRoute<T> {
 
   @override
   bool didPop(T? result) {
-    final velocity = _popVelocity ?? controller?.velocity;
+    final c = controller!;
+    final velocity = _popVelocity ?? c.velocity;
+    final wasDismissed = c.isDismissed;
     _popVelocity = null;
     final popped = super.didPop(result);
-    if (popped && controller != null) {
-      LunaGlassMotion.settle(
-        controller!,
-        0,
-        spring: LunaGlassMotion.navigation,
-        velocity: velocity,
-        reverse: true,
-        disableAnimations: _reduceMotion,
-      );
+    if (popped) {
+      _backActive = _edgeDragActive = false;
+      // At 100% progress Flutter can finalize the route during super.didPop.
+      if (!wasDismissed) {
+        LunaGlassMotion.settle(
+          c,
+          0,
+          spring: LunaGlassMotion.navigation,
+          velocity: velocity,
+          reverse: true,
+          disableAnimations: _reduceMotion,
+        );
+      }
+      _stopUserGesture();
     }
     return popped;
   }
 
-  void _handleEdgeDragStart() {
-    if (!isCurrent || isFirst) return;
-    navigator?.didStartUserGesture();
-    controller?.stop();
+  bool _handleEdgeDragStart() {
+    if (!_canStartBackGesture) return false;
+    _edgeDragActive = true;
+    _startUserGesture();
+    return true;
   }
 
   void _handleEdgeDragUpdate(double deltaFraction) {
-    final AnimationController? c = controller;
-    if (c == null) return;
+    if (!_edgeDragActive || !isCurrent) return;
+    final c = controller!;
     c.value = (c.value - deltaFraction).clamp(0.0, 1.0);
   }
 
   void _handleEdgeDragEnd(double velocityPxPerSec, double screenWidth) {
-    final AnimationController? c = controller;
-    if (c == null) {
-      navigator?.didStopUserGesture();
-      return;
-    }
+    if (!_edgeDragActive) return;
+    _edgeDragActive = false;
     final double normVel = (-velocityPxPerSec / math.max(screenWidth, 1.0))
         .clamp(-8.0, 8.0);
-    final bool shouldPop = velocityPxPerSec > 320.0 || c.value < 0.58;
+    final bool shouldPop = velocityPxPerSec > 320.0 || controller!.value < 0.58;
     if (shouldPop) {
-      _popVelocity = normVel;
-      navigator?.pop();
+      unawaited(_commitGesture(velocity: normVel));
     } else {
-      LunaGlassMotion.settle(
-        c,
-        1,
-        spring: LunaGlassMotion.navigation,
-        velocity: normVel,
-        disableAnimations: _reduceMotion,
-      );
+      unawaited(_restoreAfterGesture(velocity: normVel));
     }
-    navigator?.didStopUserGesture();
   }
 
   void _handleEdgeDragCancel() {
-    final AnimationController? c = controller;
-    if (c != null) {
-      LunaGlassMotion.settle(
-        c,
-        1,
-        spring: LunaGlassMotion.navigation,
-        disableAnimations: _reduceMotion,
-      );
-    }
-    navigator?.didStopUserGesture();
+    if (!_edgeDragActive) return;
+    _edgeDragActive = false;
+    unawaited(_restoreAfterGesture());
   }
 
   @override
@@ -208,10 +303,6 @@ class LunaGlassPageRoute<T> extends PageRoute<T> {
       repaint: combined,
       isFastTransition: isActivelySliding,
       child: _EdgeSwipeBackHost(
-        canSwipeBack: () =>
-            isCurrent &&
-            popDisposition == RoutePopDisposition.pop &&
-            !_reduceMotion,
         onDragStart: _handleEdgeDragStart,
         onDragUpdate: _handleEdgeDragUpdate,
         onDragEnd: _handleEdgeDragEnd,
@@ -220,21 +311,18 @@ class LunaGlassPageRoute<T> extends PageRoute<T> {
       ),
     );
 
-    return ValueListenableBuilder<double>(
-      valueListenable: _backDrag,
-      builder: (BuildContext context, double drag, Widget? _) => AnimatedBuilder(
+    return AnimatedBuilder(
       animation: combined,
       child: syncedPage,
       builder: (BuildContext context, Widget? pageChild) {
         final double t = animation.value.clamp(0.0, 1.0);
         final double s = secondaryAnimation.value.clamp(0.0, 1.0);
         final double screenW = MediaQuery.sizeOf(context).width;
-        final double back = drag.clamp(0.0, 1.0);
-
-        // Predictive back: follow the finger, shrinking and rounding slightly
-        // so the destination reads as a card being peeled away.
+        final swipeEdge = _backSwipeEdge;
+        final double back = swipeEdge == null ? 0.0 : 1.0 - t;
+        final double direction = swipeEdge == SwipeEdge.right ? -1.0 : 1.0;
         final double enterX =
-            (1.0 - t) * screenW + back * screenW * 0.96;
+            direction * (1.0 - t) * screenW * (swipeEdge == null ? 1.0 : 0.96);
         final double parallaxX = -s * screenW * 0.26;
         final double totalX = enterX + parallaxX;
 
@@ -249,13 +337,15 @@ class LunaGlassPageRoute<T> extends PageRoute<T> {
           fit: StackFit.expand,
           children: <Widget>[
             Transform.scale(
-            alignment: Alignment.centerRight,
-            scale: 1.0 - 0.05 * back,
-            child: Transform.translate(
-              offset: Offset(totalX, 0.0),
-              child: pageChild,
+              alignment: direction > 0
+                  ? Alignment.centerRight
+                  : Alignment.centerLeft,
+              scale: 1.0 - 0.05 * back,
+              child: Transform.translate(
+                offset: Offset(totalX, 0.0),
+                child: pageChild,
+              ),
             ),
-          ),
             if (showOutgoingDim)
               IgnorePointer(
                 child: ColoredBox(color: Color.fromRGBO(0, 0, 0, dimAlpha)),
@@ -284,9 +374,84 @@ class LunaGlassPageRoute<T> extends PageRoute<T> {
           ],
         );
       },
-    ),
     );
   }
+}
+
+class _LunaPredictiveBackObserver with WidgetsBindingObserver {
+  static final instance = _LunaPredictiveBackObserver();
+
+  final _routes = <LunaGlassPageRoute<dynamic>>{};
+  LunaGlassPageRoute<dynamic>? _gestureRoute;
+  bool _registered = false;
+  bool _awaitingEnd = false;
+
+  void addRoute(LunaGlassPageRoute<dynamic> route) {
+    if (!_registered) {
+      WidgetsBinding.instance.addObserver(this);
+      _registered = true;
+    }
+    _routes.add(route);
+  }
+
+  void removeRoute(LunaGlassPageRoute<dynamic> route) {
+    _routes.remove(route);
+    if (identical(_gestureRoute, route)) _gestureRoute = null;
+    _unregisterIfIdle();
+  }
+
+  void _unregisterIfIdle() {
+    // Removing the observer mid-gesture would make Flutter treat its commit as
+    // an ordinary back and potentially pop the new top route instead.
+    if (_registered && !_awaitingEnd && _routes.isEmpty) {
+      WidgetsBinding.instance.removeObserver(this);
+      _registered = false;
+    }
+  }
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    _gestureRoute = null;
+    _awaitingEnd = true;
+    for (final route in _routes.toList().reversed) {
+      if (route._startSystemBack(backEvent)) {
+        if (_routes.contains(route)) _gestureRoute = route;
+        return true;
+      }
+    }
+    _awaitingEnd = false;
+    _unregisterIfIdle();
+    return false;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) =>
+      _gestureRoute?.handleUpdateBackGestureProgress(
+        progress: 1.0 - backEvent.progress,
+      );
+
+  LunaGlassPageRoute<dynamic>? _endGesture() {
+    final route = _gestureRoute;
+    _gestureRoute = null;
+    _awaitingEnd = false;
+    // Flutter 3.47.9 retains the active observer list after a terminal event.
+    // Remove this claim once dispatch has returned so a later commit without
+    // a start (e.g. a back button) can fall back to the binding's normal pop.
+    scheduleMicrotask(() {
+      if (!_registered || _awaitingEnd) return;
+      final binding = WidgetsBinding.instance;
+      binding.removeObserver(this);
+      _registered = _routes.isNotEmpty;
+      if (_registered) binding.addObserver(this);
+    });
+    return route;
+  }
+
+  @override
+  void handleCancelBackGesture() => _endGesture()?.handleCancelBackGesture();
+
+  @override
+  void handleCommitBackGesture() => _endGesture()?.handleCommitBackGesture();
 }
 
 /// Wraps the root [LunaHomePage] so it responds smoothly with `-26%` leftward
@@ -338,7 +503,6 @@ class LunaRootRouteParallaxHost extends StatelessWidget {
 
 class _EdgeSwipeBackHost extends StatefulWidget {
   const _EdgeSwipeBackHost({
-    required this.canSwipeBack,
     required this.onDragStart,
     required this.onDragUpdate,
     required this.onDragEnd,
@@ -346,8 +510,7 @@ class _EdgeSwipeBackHost extends StatefulWidget {
     required this.child,
   });
 
-  final bool Function() canSwipeBack;
-  final VoidCallback onDragStart;
+  final bool Function() onDragStart;
   final ValueChanged<double> onDragUpdate;
   final void Function(double velocityPxPerSec, double screenWidth) onDragEnd;
   final VoidCallback onDragCancel;
@@ -362,9 +525,7 @@ class _EdgeSwipeBackHostState extends State<_EdgeSwipeBackHost> {
   bool _dragging = false;
 
   void _handleDragStart(DragStartDetails details) {
-    if (!widget.canSwipeBack()) return;
-    _dragging = true;
-    widget.onDragStart();
+    _dragging = widget.onDragStart();
   }
 
   void _handleDragUpdate(DragUpdateDetails details) {
@@ -388,23 +549,36 @@ class _EdgeSwipeBackHostState extends State<_EdgeSwipeBackHost> {
 
   @override
   Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    // Android owns the system gesture inset. Keep the custom edge swipe on
+    // other platforms and in the remainder of the strip on Android.
+    final inset = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+        ? media.systemGestureInsets.left
+        : 0.0;
+    final showEdge =
+        _dragging ||
+        (!media.disableAnimations &&
+            !media.accessibleNavigation &&
+            inset < _edgeWidth);
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
         widget.child,
-        Positioned(
-          left: 0.0,
-          top: 0.0,
-          bottom: 0.0,
-          width: _edgeWidth,
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onHorizontalDragStart: _handleDragStart,
-            onHorizontalDragUpdate: _handleDragUpdate,
-            onHorizontalDragEnd: _handleDragEnd,
-            onHorizontalDragCancel: _handleDragCancel,
+        if (showEdge)
+          Positioned(
+            left: inset,
+            top: 0.0,
+            bottom: 0.0,
+            width: math.max(0.0, _edgeWidth - inset),
+            child: GestureDetector(
+              excludeFromSemantics: true,
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragStart: _handleDragStart,
+              onHorizontalDragUpdate: _handleDragUpdate,
+              onHorizontalDragEnd: _handleDragEnd,
+              onHorizontalDragCancel: _handleDragCancel,
+            ),
           ),
-        ),
       ],
     );
   }

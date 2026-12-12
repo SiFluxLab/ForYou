@@ -276,7 +276,31 @@ extension _LunaReplyDelivery on LunaChatEngine {
           atMs: sentAtMs,
         );
       }
+      // A suspended Dart timer can wake on resume; an overdue bubble is a
+      // catch-up, not a live arrival.
+      final soundView =
+          !turn.fromInbox &&
+              sentAtMs >= (_soundResumedAtMs ?? 0) &&
+              LunaChatEngine._epochMs() - sentAtMs <= 600
+          ? (turn.stagedFromInbox
+                ? turn.detachedSoundView
+                : chatSoundVisibility.capture(session.cardId))
+          : null;
       final saved = _saveReplyMessages(conversationId, current);
+      turn.arrivalSound.onDelivery(
+        isMessage:
+            draft == null &&
+            (delivered.hasText || delivered.hasPhotos || delivered.hasSticker),
+        play: soundView == null
+            ? null
+            : () => _chatSounds.onMessage(
+                LunaChatSound.receive,
+                isVisible: () => !_disposed && soundView(),
+                committed: LunaChatStorage.isPersistenceAvailable
+                    ? saved
+                    : null,
+              ),
+      );
       if (delivered.sticker?.stickerId case final id?
           when !turn.stagedFromInbox && LunaRustBridge.hasMemoryStorage) {
         runLunaDetached(

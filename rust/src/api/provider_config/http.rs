@@ -78,6 +78,18 @@ pub(super) fn validate_base_url(
             }
         }
     }
+    if !image && protocol == ApiProtocol::Gemini {
+        if let Some((prefix, leaf)) = path.rsplit_once("/models/") {
+            if let Some((model, method)) = leaf.split_once(':') {
+                if !model.is_empty()
+                    && !model.contains('/')
+                    && matches!(method, "generateContent" | "streamGenerateContent")
+                {
+                    path.truncate(prefix.len());
+                }
+            }
+        }
+    }
     for suffix in ["/chat/completions", "/responses", "/messages", "/models"] {
         if path.ends_with(suffix) {
             let new_len = path.len() - suffix.len();
@@ -122,6 +134,21 @@ fn resolve_protocol_endpoints(
         ApiProtocol::Gemini => "models/{model}:generateContent",
     };
     (format!("{prefix}/models"), format!("{prefix}/{chat}"))
+}
+
+#[flutter_rust_bridge::frb(ignore)]
+pub(crate) fn gemini_model_endpoint(endpoint: &str, model: &str) -> Result<String, String> {
+    let Some(base) = endpoint.strip_suffix("/{model}:generateContent") else {
+        return Ok(endpoint.to_owned());
+    };
+    // Gemini list responses and console examples use the `models/` resource prefix.
+    // The URL already contains it; encode the ID as one path segment, not query text.
+    let model = model.strip_prefix("models/").unwrap_or(model);
+    let mut url = Url::parse(base).map_err(|_| "Gemini 对话地址无效".to_string())?;
+    url.path_segments_mut()
+        .map_err(|_| "Gemini 对话地址无效".to_string())?
+        .push(&format!("{model}:generateContent"));
+    Ok(url.to_string())
 }
 
 fn invalid_endpoint(msg: &str) -> EndpointValidationDto {
@@ -223,14 +250,22 @@ pub(crate) fn apply_reqwest_auth_headers(
     if secret.is_empty() {
         return req;
     }
-    match protocol {
-        ApiProtocol::OpenAiCompatible => {
-            let header = Zeroizing::new(format!("Bearer {secret}"));
-            req.header(reqwest::header::AUTHORIZATION, header.as_str())
-        }
-        ApiProtocol::Anthropic => req.header("x-api-key", secret),
+    let header = match protocol {
+        ApiProtocol::OpenAiCompatible => Some(Zeroizing::new(format!("Bearer {secret}"))),
+        _ => None,
+    };
+    let (name, wire_value) = match protocol {
+        ApiProtocol::OpenAiCompatible => ("authorization", header.as_ref().unwrap().as_str()),
+        ApiProtocol::Anthropic => ("x-api-key", secret),
         // Send Gemini API key via header rather than URL query to avoid proxy/log leaks.
-        ApiProtocol::Gemini => req.header("x-goog-api-key", secret),
+        ApiProtocol::Gemini => ("x-goog-api-key", secret),
+    };
+    match reqwest::header::HeaderValue::from_str(wire_value) {
+        Ok(mut value) => {
+            value.set_sensitive(true);
+            req.header(name, value)
+        }
+        Err(_) => req.header(name, wire_value), // reqwest records a builder error
     }
 }
 
@@ -355,6 +390,40 @@ pub(super) fn classify_reqwest_error(err: reqwest::Error, secret: &str) -> (u16,
 }
 
 #[flutter_rust_bridge::frb(ignore)]
+#[derive(Clone, Copy)]
+pub(crate) enum TextProviderOperation {
+    Models,
+    TestModels,
+    TestChat,
+    Chat,
+}
+
+/// Report only local request facts on 401. An upstream gateway may echo a
+/// partial or transformed credential that literal redaction cannot detect.
+#[flutter_rust_bridge::frb(ignore)]
+pub(crate) fn text_auth_failure(
+    protocol: ApiProtocol,
+    operation: TextProviderOperation,
+    sent_credential: bool,
+) -> (String, String) {
+    let detail = match (sent_credential, operation) {
+        (true, _) => "已发送凭据。请核对该角色的密钥、API 地址、协议及接口权限。",
+        (false, TextProviderOperation::Chat) => "未发送凭据。请在该角色的文本模型设置中选择密钥。",
+        (false, _) => "未发送凭据。请检查该角色是否选了密钥；若正在更换 API 主机，请为新地址临时输入密钥，或确认并保存新地址后再试。",
+    };
+    let operation = match operation {
+        TextProviderOperation::Models => "获取模型列表",
+        TextProviderOperation::TestModels => "连接测试（模型列表）",
+        TextProviderOperation::TestChat => "连接测试（主模型）",
+        TextProviderOperation::Chat => "发送对话",
+    };
+    (
+        format!("{} · {operation}：鉴权未通过（HTTP 401）", protocol.display_name()),
+        detail.to_owned(),
+    )
+}
+
+#[flutter_rust_bridge::frb(ignore)]
 pub(crate) fn upstream_status_message(
     code: u16,
     body_snippet: &str,
@@ -366,7 +435,7 @@ pub(crate) fn upstream_status_message(
     let summary = match code {
         301 | 302 | 307 | 308 => format!("拒绝重定向 (HTTP {code})"),
         400 => format!("请求参数或协议不匹配 (HTTP {code})"),
-        401 => "鉴权失败：API 密钥无效 (HTTP 401)".to_string(),
+        401 => "服务拒绝鉴权 (HTTP 401)".to_string(),
         403 => "拒绝访问：权限不足或地区受限 (HTTP 403)".to_string(),
         404 => "接口或模型不存在 (HTTP 404)".to_string(),
         429 => "触发限流或配额不足 (HTTP 429)".to_string(),

@@ -39,7 +39,9 @@ import 'package:foryou/widgets/luna_icons.dart';
 import 'package:foryou/widgets/luna_model_key_island.dart';
 import 'package:foryou/widgets/luna_page_route.dart';
 import 'package:foryou/widgets/luna_top_status_pill.dart';
+import 'package:foryou/widgets/foryou_role_deck.dart';
 
+import 'support/foryou_deck_fixture.dart';
 import 'support/luna_test_io.dart';
 import 'support/private_chat_fixture.dart';
 
@@ -147,7 +149,7 @@ Future<void> _finishDemoReply(WidgetTester tester) async {
 
 Future<void> _openRoleChat(WidgetTester tester, [String? cardId]) async {
   final target = cardId ?? LunaRustBridge.activeCharacterCard.id;
-  await tester.tap(find.byKey(LunaChatListScreen.roleTileKey(target)));
+  await tapForYouRole(tester, target);
   await tester.pumpAndSettle();
   await waitForComposer(tester);
   await tester.pumpAndSettle();
@@ -664,16 +666,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Pinned merged role sorts above the unpinned default role on Tab 1.
-      final otherRowY = tester
-          .getTopLeft(find.byKey(LunaChatListScreen.roleTileKey(other.id)))
-          .dy;
-      final defaultRowY = tester
-          .getTopLeft(
-            find.byKey(LunaChatListScreen.roleTileKey(defaultCard.id)),
-          )
-          .dy;
-      expect(otherRowY, lessThan(defaultRowY));
+      // Pinned merged role is first in the deck's conversation order.
+      final deck = tester.widget<ForYouRoleDeck>(find.byType(ForYouRoleDeck));
+      expect(deck.tickets.map((entry) => entry.id), [other.id, defaultCard.id]);
 
       // Opening `other_role` reveals BOTH merged messages chronologically!
       await _openRoleChat(tester, other.id);
@@ -713,7 +708,10 @@ void main() {
       );
       final BoxDecoration userDecoration =
           userContainer.decoration! as BoxDecoration;
-      expect(userDecoration.color, const Color(LunaColors.defaultUserBubbleArgb));
+      expect(
+        userDecoration.color,
+        const Color(LunaColors.defaultUserBubbleArgb),
+      );
       expect(userDecoration.boxShadow, isNull);
       expect(userDecoration.borderRadius, BorderRadius.circular(22.0));
 
@@ -1400,9 +1398,16 @@ void main() {
       expect(find.text('沉浸模式'), findsNothing);
       expect(find.text('当前人设'), findsNothing);
       expect(find.text('外观'), findsOneWidget);
+      final about = find.byKey(SettingsScreen.aboutRowKey);
+      final settingsScroll = find
+          .descendant(
+            of: find.byKey(SettingsScreen.screenKey),
+            matching: find.byType(Scrollable),
+          )
+          .first;
       final transferCard = find.ancestor(
-        of: find.byKey(SettingsScreen.aboutRowKey),
-        matching: find.byType(LiquidGlassCard),
+        of: about,
+        matching: find.byType(LunaPaperCard),
       );
       final actions = find.descendant(
         of: transferCard,
@@ -1413,7 +1418,8 @@ void main() {
         ['角色卡导出', '角色卡导入', '检查更新', '全局日志', '关于 ForYou'],
       );
 
-      await tester.tap(find.byKey(SettingsScreen.personaEntryKey));
+      final persona = find.byKey(SettingsScreen.personaEntryKey);
+      await tester.tap(persona);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey(id)));
       await tester.pumpAndSettle();
@@ -1456,9 +1462,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // Open About sheet and confirm repository and authorship.
-      await tester.ensureVisible(find.byKey(SettingsScreen.aboutRowKey));
+      await tester.scrollUntilVisible(about, 180, scrollable: settingsScroll);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(SettingsScreen.aboutRowKey));
+      await tester.tap(about);
       await tester.pumpAndSettle();
       expect(find.text('https://github.com/SiFluxLab/ForYou'), findsOneWidget);
       expect(find.text('ForYou Studio · 基于 Luna (MIT) 改造'), findsOneWidget);

@@ -14,6 +14,7 @@ class _LunaGroupDispatch {
   final _sessions = <String, _GroupSession>{};
   final _random = Random();
   bool _foreground = true;
+  int? _soundResumedAt;
 
   static int _now() => clock.now().millisecondsSinceEpoch;
 
@@ -150,7 +151,9 @@ class _LunaGroupDispatch {
       return;
     }
     final currentHistory = _chats.messagesFor(id);
-    final turn = begin(id)..started = true;
+    final turn = begin(id)
+      ..started = true
+      ..restored = true;
     turn.batch.add(
       currentHistory
               .where((message) => message.id == pending.messageId)
@@ -626,6 +629,7 @@ class _LunaGroupDispatch {
           turnId,
           card,
           index,
+          scheduledAt: deliverAt,
           image: photo == null
               ? null
               : (messageId: row.messageId, photo: photo),
@@ -660,6 +664,7 @@ class _LunaGroupDispatch {
         index,
         compact: compact,
         graceful: graceful,
+        scheduledAt: deliverAt,
       )) {
         return;
       }
@@ -819,6 +824,7 @@ class _LunaGroupDispatch {
     int index, {
     bool compact = false,
     bool graceful = false,
+    int? scheduledAt,
     ({String messageId, LunaPickedPhoto photo})? image,
   }) async {
     final queued = turn.delivery;
@@ -844,6 +850,7 @@ class _LunaGroupDispatch {
         index,
         compact,
         graceful: graceful,
+        scheduledAt: scheduledAt,
         image: image,
       );
     } finally {
@@ -858,8 +865,14 @@ class _LunaGroupDispatch {
     int index,
     bool compact, {
     bool graceful = false,
+    int? scheduledAt,
     ({String messageId, LunaPickedPhoto photo})? image,
   }) async {
+    // A timer first serviced after resuming is catch-up for audio purposes.
+    final soundView =
+        turn.restored || (scheduledAt ?? _now()) < (_soundResumedAt ?? 0)
+        ? null
+        : _chats.chatSoundVisibility.capture(turn.groupId);
     final result = await _writeRequest(
       turn,
       (request) => LunaGroupBridge.deliverReply(
@@ -876,7 +889,16 @@ class _LunaGroupDispatch {
           _publish(turn, row);
         }
         for (final row in delivered.reply.messages) {
-          _publish(turn, row, photos: delivered.photos);
+          final added = _publish(turn, row, photos: delivered.photos);
+          turn.arrivalSound.onDelivery(
+            isMessage: added,
+            play: soundView == null
+                ? null
+                : () => _chats._chatSounds.onMessage(
+                    LunaChatSound.receive,
+                    isVisible: () => !_chats._disposed && soundView(),
+                  ),
+          );
           if (row.content.isNotEmpty && !row.recalled && !graceful) {
             turn.mentionSources.add(card);
           }
@@ -940,7 +962,7 @@ class _LunaGroupDispatch {
     }());
   }
 
-  void _publish(
+  bool _publish(
     _GroupTurn turn,
     GroupMessageDto row, {
     List<LunaPickedPhoto> photos = const [],
@@ -966,6 +988,11 @@ class _LunaGroupDispatch {
       else
         next,
     ]);
+    return existing == null &&
+        !next.isUser &&
+        !next.isSystemEvent &&
+        !next.isRecalled &&
+        (next.hasText || next.hasPhotos || next.hasSticker);
   }
 
   Future<T> _request<T>(_GroupTurn turn, Future<T> Function(int) run) async {
@@ -1014,6 +1041,7 @@ class _LunaGroupDispatch {
   void setForeground(bool foreground) {
     if (_foreground == foreground) return;
     _foreground = foreground;
+    if (foreground) _soundResumedAt = _now();
     for (final session in _sessions.values) {
       if (session.turn case final turn?) _armLate(turn);
     }
@@ -1106,6 +1134,8 @@ class _GroupTurn {
   bool reconcile;
   final bool interruptedMidWave;
   bool started = false;
+  bool restored = false;
+  final arrivalSound = LunaChatReplySound();
   bool idleFollowupWait = false;
   String? followupCard;
   final gracefulCards = <String>{};

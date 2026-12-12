@@ -7,6 +7,7 @@ import 'package:foryou/services/luna_secure_vault.dart';
 import 'package:foryou/src/rust/api/provider_config.dart';
 import 'package:foryou/theme/luna_appearance.dart';
 import 'package:foryou/theme/luna_theme.dart';
+import 'package:foryou/theme/luna_responsive.dart';
 import 'package:foryou/widgets/liquid_glass_input_bar.dart';
 import 'package:foryou/widgets/liquid_glass_surface.dart';
 import 'package:foryou/widgets/luna_color_palette.dart';
@@ -244,104 +245,115 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             isChat: false,
             adaptiveGlass: true,
             preview: config,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  top: safe.top + 76,
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: _AppearancePreview(
-                          config: config,
-                          showHomeBackground:
-                              draft?.field == _ColorField.homeBackground,
-                        ),
-                      ),
-                      Expanded(
-                        child: LiquidGlassTransformScope(
-                          repaint: _scrollController,
-                          child: ListView(
-                            controller: _scrollController,
-                            padding: EdgeInsets.fromLTRB(
-                              16,
-                              0,
-                              16,
-                              safe.bottom + 24,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth:
+                      LunaResponsive.contentMaxWidth(context) +
+                      2 * LunaDesign.pageInset,
+                ),
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      top: safe.top + 76,
+                      child: Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                            child: _AppearancePreview(
+                              config: config,
+                              showHomeBackground:
+                                  draft?.field == _ColorField.homeBackground,
                             ),
-                            children: [
-                              LiquidGlassCard(
-                                rimAngleRad: -0.42,
-                                child: _buildColorRow(
-                                  _ColorField.accent,
-                                  config,
+                          ),
+                          Expanded(
+                            child: LiquidGlassTransformScope(
+                              repaint: _scrollController,
+                              child: ListView(
+                                controller: _scrollController,
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  safe.bottom + 24,
                                 ),
+                                children: [
+                                  LiquidGlassCard(
+                                    rimAngleRad: -0.42,
+                                    child: _buildColorRow(
+                                      _ColorField.accent,
+                                      config,
+                                    ),
+                                  ),
+                                  const SizedBox(height: LunaDesign.sectionGap),
+                                  LiquidGlassCard(
+                                    rimAngleRad: 0.64,
+                                    child: Column(
+                                      children: [
+                                        _buildColorRow(
+                                          _ColorField.chatBackground,
+                                          config,
+                                        ),
+                                        const LunaGlassCardDivider(),
+                                        _buildColorRow(
+                                          _ColorField.homeBackground,
+                                          config,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: LunaDesign.sectionGap),
+                                  LiquidGlassCard(
+                                    rimAngleRad: -0.96,
+                                    child: Column(
+                                      children: [
+                                        _buildColorRow(
+                                          _ColorField.userBubble,
+                                          config,
+                                        ),
+                                        const LunaGlassCardDivider(),
+                                        _buildColorRow(
+                                          _ColorField.aiBubble,
+                                          config,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 12),
-                              LiquidGlassCard(
-                                rimAngleRad: 0.64,
-                                child: Column(
-                                  children: [
-                                    _buildColorRow(
-                                      _ColorField.chatBackground,
-                                      config,
-                                    ),
-                                    const LunaGlassCardDivider(),
-                                    _buildColorRow(
-                                      _ColorField.homeBackground,
-                                      config,
-                                    ),
-                                  ],
-                                ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      child: LunaGlassPageHeader(
+                        title: '外观',
+                        backButtonKey: AppearanceScreen.backButtonKey,
+                        backRimAngleRad: -0.32,
+                        onBack: () => Navigator.of(context).maybePop(),
+                        trailing: LiquidGlassCircleButton(
+                          key: AppearanceScreen.resetButtonKey,
+                          rimIntensity: 0.66,
+                          rimAngleRad: 0.54,
+                          semanticsLabel: '恢复默认外观',
+                          onTap: _resetDefaults,
+                          child: Builder(
+                            builder: (context) => LunaGlyph.refresh(
+                              color: LunaBackdropStyle.glassForegroundOf(
+                                context,
                               ),
-                              const SizedBox(height: 12),
-                              LiquidGlassCard(
-                                rimAngleRad: -0.96,
-                                child: Column(
-                                  children: [
-                                    _buildColorRow(
-                                      _ColorField.userBubble,
-                                      config,
-                                    ),
-                                    const LunaGlassCardDivider(),
-                                    _buildColorRow(
-                                      _ColorField.aiBubble,
-                                      config,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  child: LunaGlassPageHeader(
-                    title: '外观',
-                    backButtonKey: AppearanceScreen.backButtonKey,
-                    backRimAngleRad: -0.32,
-                    onBack: () => Navigator.of(context).maybePop(),
-                    trailing: LiquidGlassCircleButton(
-                      key: AppearanceScreen.resetButtonKey,
-                      rimIntensity: 0.66,
-                      rimAngleRad: 0.54,
-                      semanticsLabel: '恢复默认外观',
-                      onTap: _resetDefaults,
-                      child: Builder(
-                        builder: (context) => LunaGlyph.refresh(
-                          color: LunaBackdropStyle.glassForegroundOf(context),
-                        ),
-                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         );

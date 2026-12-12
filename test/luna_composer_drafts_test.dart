@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:foryou/luna_chat_screen.dart';
 import 'package:foryou/luna_home_page.dart';
 import 'package:foryou/models/luna_chat_models.dart';
-import 'package:foryou/screens/luna_chat_list_screen.dart';
 import 'package:foryou/services/luna_chat_storage.dart';
 import 'package:foryou/services/luna_photo_picker.dart';
 import 'package:foryou/services/luna_rust_bridge.dart';
@@ -18,6 +17,7 @@ import 'package:foryou/widgets/liquid_glass_input_bar.dart';
 
 import 'support/luna_test_io.dart';
 import 'support/private_chat_fixture.dart';
+import 'support/foryou_deck_fixture.dart';
 
 const _chats = [
   LunaConversationSummary(
@@ -95,7 +95,7 @@ Future<void> _mount(
     MaterialApp(theme: buildLunaTheme(), home: const LunaHomePage()),
   );
   await tester.pump();
-  await tester.tap(find.byKey(LunaChatListScreen.roleTileKey(cardId)));
+  await tapForYouRole(tester, cardId);
   if (wait) {
     await tester.pumpAndSettle();
     await waitForComposer(tester);
@@ -109,7 +109,7 @@ Future<void> _mount(
 Future<void> _switchRole(WidgetTester tester, String cardId) async {
   await tester.tap(find.byKey(LunaChatScreen.backButtonKey));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(LunaChatListScreen.roleTileKey(cardId)));
+  await tapForYouRole(tester, cardId);
   await tester.pumpAndSettle();
 }
 

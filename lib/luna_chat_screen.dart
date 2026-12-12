@@ -79,10 +79,16 @@ class _LunaChatScreenState extends State<LunaChatScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final current = ModalRoute.isCurrentOf(context);
+    final route = ModalRoute.of(context);
+    final current = route?.isCurrent;
     if (current == _routeCurrent) return;
     final wasCovered = _routeCurrent == false;
     _routeCurrent = current;
+    widget.engine.chatSoundVisibility.attach(
+      widget.cardId,
+      this,
+      () => mounted && !_leftChat && route?.isCurrent == true,
+    );
     if (current == false) {
       widget.engine.chatRouteCovered(widget.cardId);
     } else if (wasCovered && current == true && !_leftChat) {
@@ -94,6 +100,7 @@ class _LunaChatScreenState extends State<LunaChatScreen>
   void dispose() {
     LunaRustBridge.personaLibrary.removeListener(_handlePersonaLibraryChanged);
     widget.engine.removeListener(_handleEngineChanged);
+    widget.engine.chatSoundVisibility.detach(widget.cardId, this);
     if (!_leftChat) {
       widget.engine.leaveRoleChat(widget.cardId, fromDispose: true);
     }
@@ -294,6 +301,7 @@ class _LunaChatScreenState extends State<LunaChatScreen>
         resizeToAvoidBottomInset: false,
         body: LunaPageBackdrop(
           isChat: true,
+          roleSceneId: widget.cardId,
           adaptiveGlass: true,
           child: Builder(
             builder: (context) {

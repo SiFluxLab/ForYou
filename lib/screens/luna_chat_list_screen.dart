@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,8 +9,9 @@ import 'package:foryou/services/luna_group_chats.dart';
 import 'package:foryou/services/luna_rust_bridge.dart';
 import 'package:foryou/services/rust_bridge/luna_group_bridge.dart';
 import 'package:foryou/src/rust/api/provider_config.dart';
+import 'package:foryou/theme/luna_responsive.dart';
 import 'package:foryou/theme/luna_theme.dart';
-import 'package:foryou/widgets/liquid_glass_surface.dart';
+import 'package:foryou/widgets/foryou_role_deck.dart';
 import 'package:foryou/widgets/luna_character_avatar.dart';
 import 'package:foryou/widgets/luna_cute_controls.dart';
 import 'package:foryou/widgets/luna_destructive_confirmation.dart';
@@ -17,7 +20,6 @@ import 'package:foryou/widgets/luna_glass_motion.dart';
 import 'package:foryou/widgets/luna_group_avatar.dart';
 import 'package:foryou/widgets/luna_icons.dart';
 import 'package:foryou/widgets/luna_liquid_droplet_button.dart';
-import 'package:foryou/widgets/luna_soft_scroll_edges.dart';
 
 /// Formats a message timestamp into a concise WeChat-style list label:
 /// `凌晨H:mm` / `HH:mm` for today, `昨天`, `周一`..`周日`, `M月d日`, or `yyyy/M/d`.
@@ -56,7 +58,7 @@ String formatLunaChatListTime(int? sentAtMs, {DateTime? now}) {
   return '${time.year}/${time.month}/${time.day}';
 }
 
-/// Summary row view-model for a single character on the `Luna` messages tab.
+/// Conversation summary for a private character on the ForYou tab.
 @immutable
 class LunaRoleListEntry {
   const LunaRoleListEntry({
@@ -69,6 +71,7 @@ class LunaRoleListEntry {
     required this.isPinned,
     required this.hasMessages,
     this.hasUnread = false,
+    this.isTyping = false,
   });
 
   final CharacterCardDto card;
@@ -80,6 +83,10 @@ class LunaRoleListEntry {
   final bool isPinned;
   final bool hasMessages;
   final bool hasUnread;
+  final bool isTyping;
+
+  bool get hasChatActivity =>
+      hasMessages || hasDraft || hasUnread || isTyping || isPinned;
 }
 
 enum _RoleMenuAction { togglePin, clearChat, deleteRole }
@@ -87,6 +94,7 @@ enum _RoleMenuAction { togglePin, clearChat, deleteRole }
 enum _GroupMenuAction { togglePin, clearChat, deleteGroup }
 
 typedef _ChatListRow = ({
+  String id,
   Key key,
   String displayName,
   String preview,
@@ -96,7 +104,7 @@ typedef _ChatListRow = ({
   bool hasUnread,
   bool hasUnreadMention,
   bool isGroup,
-  Widget avatar,
+  Widget Function(double size) avatar,
   VoidCallback onTap,
   ValueChanged<BuildContext> onLongPress,
 });
@@ -108,6 +116,7 @@ class LunaChatListScreen extends StatefulWidget {
     required this.conversations,
     required this.conversationPreview,
     required this.draftPreviewFor,
+    this.dataReady = true,
     this.isTypingFor,
     this.lastDeliveredReply,
     required this.onOpenRole,
@@ -126,6 +135,11 @@ class LunaChatListScreen extends StatefulWidget {
   final List<LunaConversationSummary> conversations;
   final LunaChatPreview Function(String conversationId) conversationPreview;
   final String? Function(String cardId) draftPreviewFor;
+
+  /// False while the first chat catalog is still loading, so the empty guide
+  /// never mistakes a not-yet-loaded list for an empty library.
+  final bool dataReady;
+
   final bool Function(String cardId)? isTypingFor;
   final ({LunaChatMessage message, int atMs})? Function(String conversationId)?
   lastDeliveredReply;
@@ -144,6 +158,8 @@ class LunaChatListScreen extends StatefulWidget {
   static const Key screenKey = Key('luna_chat_list_screen');
   static const Key plusButtonKey = Key('luna_home_plus_button');
   static const Key plusMenuKey = Key('luna_home_plus_menu');
+  static const Key emptyCardKey = Key('luna_chat_list_empty_card');
+  static const Key emptyActionKey = Key('luna_chat_list_empty_action');
   static const Key roleMenuKey = Key('luna_role_context_menu');
   static const Key groupMenuKey = Key('luna_group_context_menu');
   static Key roleTileKey(String cardId) =>
@@ -155,13 +171,10 @@ class LunaChatListScreen extends StatefulWidget {
 }
 
 class _LunaChatListScreenState extends State<LunaChatListScreen> {
-  final ScrollController _scrollController = ScrollController();
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
+  final Listenable _pageChanges = Listenable.merge([
+    LunaRustBridge.personaLibrary,
+    LunaRustBridge.appearanceConfig,
+  ]);
 
   List<LunaRoleListEntry> _buildEntries(PersonaLibraryDto library) {
     final String defaultId = LunaRustBridge.defaultCharacterCardId;
@@ -214,6 +227,7 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
           isPinned: conv?.isPinned == true,
           hasMessages: lastMsg != null,
           hasUnread: conv?.hasUnread == true,
+          isTyping: typing,
         ),
       ));
     }
@@ -283,6 +297,7 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
     final roleRows = <_ChatListRow>[
       for (final entry in roles)
         (
+          id: entry.card.id,
           key: LunaChatListScreen.roleTileKey(entry.card.id),
           displayName: entry.displayName,
           preview: entry.preview,
@@ -292,10 +307,13 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
           hasUnread: entry.hasUnread,
           hasUnreadMention: false,
           isGroup: false,
-          avatar: LunaCharacterAvatar(
+          avatar: (size) => LunaCharacterAvatar(
             cardId: entry.card.id,
             displayName: entry.displayName,
             avatarPath: entry.card.avatarPath,
+            size: size,
+            cornerRadius: size * .24,
+            adaptiveMonogram: true,
           ),
           onTap: () => widget.onOpenRole(entry.card.id),
           onLongPress: (context) => _openRoleContextMenu(context, entry),
@@ -304,6 +322,7 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
     final groupRows = <_ChatListRow>[
       for (final entry in widget.groups)
         (
+          id: entry.details.group.groupId,
           key: LunaChatListScreen.groupTileKey(entry.details.group.groupId),
           displayName: entry.details.group.name,
           preview: _groupPreview(entry),
@@ -315,7 +334,8 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
           hasUnread: entry.hasUnread,
           hasUnreadMention: entry.hasUnreadMention,
           isGroup: true,
-          avatar: LunaGroupAvatar(members: entry.details.members),
+          avatar: (size) =>
+              LunaGroupAvatar(members: entry.details.members, size: size),
           onTap: () => widget.onOpenGroup?.call(entry),
           onLongPress: (context) => _openGroupContextMenu(context, entry),
         ),
@@ -342,7 +362,7 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
 
   static String _groupPreview(LunaGroupListEntry entry) {
     final message = entry.latest;
-    if (message == null) return '';
+    if (message == null) return '轻触进入群聊';
     if (message.isSystemEvent) return message.content;
     final text = LunaGroupBridge.toChatMessage(message);
     final preview = switch (message) {
@@ -369,7 +389,10 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
     HapticFeedback.mediumImpact();
     final choice = await showLunaFluidContextMenu<_GroupMenuAction>(
       tileContext,
-      anchor: box.localToGlobal(Offset.zero) & box.size,
+      anchor: MatrixUtils.transformRect(
+        box.getTransformTo(null),
+        Offset.zero & box.size,
+      ),
       menuKey: LunaChatListScreen.groupMenuKey,
       actions: [
         LunaFluidMenuAction(
@@ -415,7 +438,10 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
   ) async {
     final RenderObject? box = tileContext.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return;
-    final Rect anchor = box.localToGlobal(Offset.zero) & box.size;
+    final Rect anchor = MatrixUtils.transformRect(
+      box.getTransformTo(null),
+      Offset.zero & box.size,
+    );
     HapticFeedback.mediumImpact();
 
     final _RoleMenuAction? chosen =
@@ -473,423 +499,286 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final EdgeInsets safe = MediaQuery.paddingOf(context);
-    final double bottomInset = LunaFloatingNavigationDock.insetOf(context);
+  Widget build(BuildContext context) => Scaffold(
+    key: LunaChatListScreen.screenKey,
+    backgroundColor: Colors.transparent,
+    body: LunaPageBackdrop(
+      isChat: false,
+      adaptiveGlass: true,
+      child: ListenableBuilder(
+        listenable: _pageChanges,
+        builder: (context, _) {
+          final roles = _buildEntries(LunaRustBridge.personaLibrary.value);
+          final entries = _mixedRows(roles);
+          final showEmptyGuide =
+              widget.dataReady &&
+              !roles.any((role) => role.hasChatActivity) &&
+              !entries.any((entry) => entry.isGroup);
+          final starter = roles.firstOrNull;
+          final hasDeck = entries.isNotEmpty;
+          final canvas = LunaBackdropStyle.solidColorOf(context);
+          final pageInk = hasDeck
+              ? const Color(0xFFFFF5E8)
+              : canvas == null
+              ? LunaBackdropStyle.glassForegroundOf(context)
+              : LunaBackdropStyle.pageForegroundOf(context);
+          final paper = LunaPaperStyle.of(context);
+          final safe = MediaQuery.paddingOf(context);
+          final bottomInset = LunaFloatingNavigationDock.insetOf(context);
+          final wordmarkHeight = LunaDesign.pageTitle.fontSize!;
 
-    return Scaffold(
-      key: LunaChatListScreen.screenKey,
-      backgroundColor: Colors.transparent,
-      body: LunaPageBackdrop(
-        isChat: false,
-        adaptiveGlass: true,
-        child: ValueListenableBuilder<PersonaLibraryDto>(
-          valueListenable: LunaRustBridge.personaLibrary,
-          builder: (context, library, _) {
-            return ValueListenableBuilder<AppearanceConfigDto>(
-              valueListenable: LunaRustBridge.appearanceConfig,
-              builder: (context, appearance, _) {
-                final entries = _mixedRows(_buildEntries(library));
-                late final rowByKey = {
-                  for (final (i, entry) in entries.indexed) entry.key: i,
-                };
-                final Color pageInk = LunaBackdropStyle.pageForegroundOf(
-                  context,
+          return ForYouRoleDeck(
+            hasWallpaper: canvas == null,
+            accent: Color(LunaRustBridge.appearanceConfig.value.accentColor),
+            dark: canvas == null
+                ? Theme.of(context).brightness == Brightness.dark
+                : !LunaColors.isLight(canvas),
+            tickets: [
+              for (final entry in entries)
+                ForYouRoleTicket(
+                  id: entry.id,
+                  interactionKey: entry.key,
+                  name: entry.displayName,
+                  preview: entry.preview,
+                  time: formatLunaChatListTime(entry.lastMessageAtMs),
+                  avatar: entry.avatar,
+                  onOpen: entry.onTap,
+                  onMenu: entry.onLongPress,
+                  isGroup: entry.isGroup,
+                  isPinned: entry.isPinned,
+                  hasUnread: entry.hasUnread,
+                  hasUnreadMention: entry.hasUnreadMention,
+                  hasDraft: entry.hasDraft,
+                ),
+            ],
+            builder: (context, backdrop, deck) => LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final height = constraints.maxHeight;
+                final centerInset = math.max(
+                  0.0,
+                  (width -
+                          safe.horizontal -
+                          LunaDesign.pageInset * 2 -
+                          LunaResponsive.feedMaxWidth) /
+                      2,
                 );
-                final bool isLight =
-                    LunaBackdropStyle.glassToneOf(context) ==
-                    LunaGlassTone.light;
-                final Color accent = Color(appearance.accentColor);
-                final double dockMargin =
-                    LunaFloatingNavigationDock.bottomMarginOf(context);
-
-                return Stack(
-                  fit: StackFit.expand,
-                  children: <Widget>[
-                    // Scrollable WeChat-style character message list with
-                    // chat-identical GPU progressive top/bottom blur & fade
-                    Positioned.fill(
-                      child: LunaSoftScrollEdges(
-                        topCrispOffset: 136.0,
-                        bottomBarHeight: LunaFloatingNavigationDock.barHeight,
-                        bottomBarMargin: dockMargin,
-                        hasWallpaper:
-                            LunaBackdropStyle.solidColorOf(context) == null,
-                        child: LiquidGlassTransformScope(
-                          repaint: _scrollController,
-                          child: CustomScrollView(
-                            controller: _scrollController,
-                            physics: const BouncingScrollPhysics(
-                              parent: AlwaysScrollableScrollPhysics(),
-                            ),
-                            slivers: <Widget>[
-                              SliverPadding(
-                                padding: EdgeInsets.only(
-                                  top: safe.top + 104.0,
-                                  bottom: bottomInset,
-                                ),
-                                sliver: SliverList(
-                                  delegate: SliverChildBuilderDelegate(
-                                    (context, index) {
-                                      final entry = entries[index];
-                                      return _LunaChatListRow(
-                                        key: entry.key,
-                                        index: index,
-                                        entry: entry,
-                                        ink: pageInk,
-                                        accent: accent,
-                                        isLight: isLight,
-                                        showDivider: false,
-                                        onTap: () {
-                                          HapticFeedback.selectionClick();
-                                          entry.onTap();
-                                        },
-                                        onLongPress: entry.onLongPress,
-                                      );
-                                    },
-                                    childCount: entries.length,
-                                    findChildIndexCallback: (key) =>
-                                        rowByKey[key],
-                                  ),
-                                ),
+                final left = safe.left + LunaDesign.pageInset + centerInset;
+                final right = safe.right + LunaDesign.pageInset + centerInset;
+                final header = Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Semantics(
+                            header: true,
+                            label: 'ForYou 对话',
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: LunaGlyph.wordmark(
+                                height: wordmarkHeight,
+                                color: pageInk,
                               ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // Top bar: the ForYou wordmark and its line of intent, with
-                    // the compose droplet kept on the same optical baseline.
-                    Positioned(
-                      left: 20.0 + safe.left,
-                      right: 16.0 + safe.right,
-                      top: safe.top + 12.0,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: <Widget>[
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                LunaGlyph.wordmark(height: 31.0, color: pageInk),
-                                const SizedBox(height: 5.0),
-                                Text(
-                                  '和你的角色继续聊天',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: pageInk.withValues(alpha: .52),
-                                    fontSize: 12.5,
-                                    height: 1.2,
-                                    letterSpacing: .2,
-                                    fontWeight: FontWeight.w500,
-                                    decoration: TextDecoration.none,
-                                  ),
-                                ),
-                              ],
                             ),
                           ),
-                          const SizedBox(width: 12.0),
-                          LunaLiquidDropletButton<VoidCallback>(
-                            buttonKey: LunaChatListScreen.plusButtonKey,
-                            menuKey: LunaChatListScreen.plusMenuKey,
-                            size: 44.0,
-                            menuWidth: 168.0,
-                            rimIntensity: 0.70,
-                            rimAngleRad: 0.48,
-                            rotateIconOnOpen: true,
-                            semanticsLabel: '添加角色与更多操作',
-                            iconBuilder: (_, color) =>
-                                LunaGlyph.plus(size: 19.0, color: color),
-                            actionsBuilder: _buildPlusMenuActions,
-                            onSelected: (action) => action(),
+                          const SizedBox(height: LunaDesign.itemGap / 2),
+                          Text(
+                            '和你的角色聊天',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: LunaDesign.body.copyWith(
+                              color: pageInk.withValues(alpha: .87),
+                            ),
                           ),
                         ],
+                      ),
+                    ),
+                    const SizedBox(width: LunaDesign.itemGap),
+                    LunaBackdropStyle(
+                      solidColor: hasDeck ? null : canvas,
+                      child: LunaLiquidDropletButton<VoidCallback>(
+                        buttonKey: LunaChatListScreen.plusButtonKey,
+                        menuKey: LunaChatListScreen.plusMenuKey,
+                        size: LunaDesign.navigationButtonSize,
+                        menuWidth: 168.0,
+                        rimIntensity: 0.70,
+                        rimAngleRad: 0.48,
+                        rotateIconOnOpen: true,
+                        semanticsLabel: '添加角色与更多操作',
+                        iconBuilder: (_, color) => LunaGlyph.plus(
+                          size: LunaDesign.rowIconSize,
+                          color: color,
+                        ),
+                        actionsBuilder: _buildPlusMenuActions,
+                        onSelected: (action) => action(),
+                      ),
+                    ),
+                  ],
+                );
+                final footer = DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(28),
+                    ),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        paper.fill.withValues(alpha: .91),
+                        paper.fill.withValues(alpha: .78),
+                      ],
+                    ),
+                    border: Border(top: BorderSide(color: paper.border)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: paper.shadow,
+                        offset: const Offset(0, -3),
+                        blurRadius: 18,
+                      ),
+                    ],
+                  ),
+                );
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    IgnorePointer(child: backdrop),
+                    if (hasDeck && !showEmptyGuide)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: math.min(bottomInset - 7, height * .31),
+                        child: IgnorePointer(child: footer),
+                      ),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        left,
+                        safe.top + 12,
+                        right,
+                        0,
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, column) {
+                          // Header follows the system text size; use remaining room for
+                          // the pile, with scroll fallback for the guide and tiny windows.
+                          final subtitleHeight =
+                              MediaQuery.textScalerOf(context)
+                                  .scale(LunaDesign.body.fontSize!) *
+                              LunaDesign.body.height!;
+                          final headerEstimate = math.max(
+                            LunaDesign.navigationButtonSize,
+                            wordmarkHeight +
+                                LunaDesign.itemGap / 2 +
+                                subtitleHeight,
+                          );
+                          final available =
+                              column.maxHeight -
+                              headerEstimate -
+                              LunaDesign.itemGap -
+                              bottomInset;
+                          final deckHeight = showEmptyGuide
+                              ? math.max(165.0, available * .64)
+                              : math.max(112.0, available);
+                          return SingleChildScrollView(
+                            primary: false,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                header,
+                                const SizedBox(height: LunaDesign.itemGap),
+                                if (hasDeck)
+                                  SizedBox(height: deckHeight, child: deck),
+                                if (showEmptyGuide) ...[
+                                  const SizedBox(height: LunaDesign.itemGap),
+                                  _ChatListEmptyCard(
+                                    key: LunaChatListScreen.emptyCardKey,
+                                    starterName: starter?.displayName,
+                                    onStart: starter == null
+                                        ? widget.onCreateRole
+                                        : () => widget.onOpenRole(
+                                            starter.card.id,
+                                          ),
+                                  ),
+                                ],
+                                SizedBox(height: bottomInset),
+                              ],
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ],
                 );
               },
-            );
-          },
-        ),
+            ),
+          );
+        },
       ),
-    );
-  }
+    ),
+  );
 }
 
-class _LunaChatListRow extends StatefulWidget {
-  const _LunaChatListRow({
+class _ChatListEmptyCard extends StatelessWidget {
+  const _ChatListEmptyCard({
     super.key,
-    required this.index,
-    required this.entry,
-    required this.ink,
-    required this.accent,
-    required this.isLight,
-    required this.showDivider,
-    required this.onTap,
-    required this.onLongPress,
+    required this.starterName,
+    required this.onStart,
   });
 
-  final int index;
-  final _ChatListRow entry;
-  final Color ink;
-  final Color accent;
-  final bool isLight;
-  final bool showDivider;
-  final VoidCallback onTap;
-  final ValueChanged<BuildContext> onLongPress;
-
-  @override
-  State<_LunaChatListRow> createState() => _LunaChatListRowState();
-}
-
-class _LunaChatListRowState extends State<_LunaChatListRow>
-    with SingleTickerProviderStateMixin {
-  static const SpringDescription _reorderSpring = SpringDescription(
-    mass: 1.0,
-    stiffness: 240.0,
-    damping: 26.5,
-  );
-  static const double _defaultRowExtent = 74.6;
-
-  late final LunaSpringValue _slideY = LunaSpringValue(this, 0.0, rest: 0.25);
-
-  @override
-  void didUpdateWidget(covariant _LunaChatListRow oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.index != widget.index) {
-      final RenderObject? box = context.findRenderObject();
-      final double rowH = (box is RenderBox && box.hasSize)
-          ? box.size.height
-          : _defaultRowExtent;
-      final double deltaY = (oldWidget.index - widget.index) * rowH;
-      final bool disable =
-          MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-      if (disable) {
-        _slideY.jumpTo(0.0);
-      } else {
-        final double priorVelocity = _slideY.velocity;
-        _slideY.jumpTo(_slideY.value + deltaY);
-        _slideY.springTo(0.0, _reorderSpring, initialVelocity: priorVelocity);
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _slideY.dispose();
-    super.dispose();
-  }
+  final String? starterName;
+  final VoidCallback onStart;
 
   @override
   Widget build(BuildContext context) {
-    final entry = widget.entry;
-    final Color ink = widget.ink;
-    final Color accent = widget.accent;
-    final bool isLight = widget.isLight;
-    final String timeLabel = formatLunaChatListTime(entry.lastMessageAtMs);
-    final Color pinnedBg = entry.isPinned
-        ? ink.withValues(alpha: isLight ? 0.045 : 0.055)
-        : Colors.transparent;
-    final Color secondaryInk = ink.withValues(alpha: isLight ? 0.56 : 0.54);
-    final Color timeInk = ink.withValues(alpha: isLight ? 0.46 : 0.44);
-    final Color dividerColor = ink.withValues(alpha: isLight ? 0.085 : 0.09);
-    final Color previewAccent = entry.hasDraft || entry.hasUnreadMention
-        ? LunaColors.accentOnGlass(context, accent)
-        : secondaryInk;
-
-    return AnimatedBuilder(
-      animation: _slideY,
-      builder: (context, child) =>
-          Transform.translate(offset: Offset(0.0, _slideY.value), child: child),
-      child: LunaElasticPress(
-        pressedScale: 0.988,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14.0, 4.0, 14.0, 4.0),
-          child: AnimatedContainer(
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
-          decoration: BoxDecoration(
-            color: entry.isPinned
-                ? Color.alphaBlend(pinnedBg, isLight ? LunaColors.paper : LunaColors.nightCard)
-                : (isLight ? LunaColors.paper : LunaColors.nightCard),
-            borderRadius: BorderRadius.circular(22.0),
-            border: Border.all(
-              color: isLight
-                  ? LunaColors.paperBorder
-                  : ink.withValues(alpha: .10),
-              width: 0.8,
+    final paper = LunaPaperStyle.of(context);
+    final name = starterName;
+    return LunaPaperCard(
+      padding: const EdgeInsets.all(LunaDesign.sectionGap + LunaDesign.itemGap),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: LunaDesign.navigationButtonSize,
+            height: LunaDesign.navigationButtonSize,
+            decoration: BoxDecoration(
+              color: paper.ink.withValues(alpha: .06),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            alignment: Alignment.center,
+            child: LunaGlyph.chatTab(
+              size: LunaDesign.rowIconSize + 4,
+              color: paper.ink,
             ),
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(21.4),
-            child: Material(
-            type: MaterialType.transparency,
-            child: Builder(
-              builder: (tileContext) => InkWell(
-                onTap: widget.onTap,
-                onLongPress: () => widget.onLongPress(tileContext),
-                splashColor: ink.withValues(alpha: 0.08),
-                highlightColor: ink.withValues(alpha: 0.05),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        16.0,
-                        12.0,
-                        16.0,
-                        12.0,
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: <Widget>[
-                          Stack(
-                            children: [
-                              entry.avatar,
-                              if (entry.hasUnread)
-                                Positioned(
-                                  top: 1,
-                                  right: 1,
-                                  child: Semantics(
-                                    label: '有未读消息',
-                                    child: Badge(
-                                      smallSize: 10,
-                                      backgroundColor: entry.isGroup
-                                          ? LunaColors.accentOnGlass(
-                                              context,
-                                              accent,
-                                            )
-                                          : const Color(0xFFF04438),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(width: 13.0),
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.baseline,
-                                  textBaseline: TextBaseline.alphabetic,
-                                  children: <Widget>[
-                                    Expanded(
-                                      child: Text(
-                                        entry.displayName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: ink,
-                                          fontSize: 16.2,
-                                          fontWeight: FontWeight.w600,
-                                          height: 1.25,
-                                        ),
-                                      ),
-                                    ),
-                                    if (timeLabel.isNotEmpty) ...[
-                                      const SizedBox(width: 8.0),
-                                      Text(
-                                        timeLabel,
-                                        maxLines: 1,
-                                        softWrap: false,
-                                        style: TextStyle(
-                                          color: timeInk,
-                                          fontSize: 12.0,
-                                          fontWeight: FontWeight.w400,
-                                          height: 1.2,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                const SizedBox(height: 5.0),
-                                Row(
-                                  children: <Widget>[
-                                    Expanded(
-                                      child: Text.rich(
-                                        TextSpan(
-                                          children: [
-                                            if (entry.hasDraft ||
-                                                entry.hasUnreadMention)
-                                              TextSpan(
-                                                text: entry.hasDraft
-                                                    ? '[草稿] '
-                                                    : '[有人@我] ',
-                                                style: TextStyle(
-                                                  color: previewAccent,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            TextSpan(text: entry.preview),
-                                          ],
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: secondaryInk,
-                                          fontSize: 13.5,
-                                          height: 1.25,
-                                        ),
-                                      ),
-                                    ),
-                                    AnimatedOpacity(
-                                      opacity: entry.isPinned ? 1.0 : 0.0,
-                                      duration: const Duration(
-                                        milliseconds: 220,
-                                      ),
-                                      curve: Curves.easeOutCubic,
-                                      child: AnimatedScale(
-                                        scale: entry.isPinned ? 1.0 : 0.65,
-                                        duration: const Duration(
-                                          milliseconds: 240,
-                                        ),
-                                        curve: Curves.easeOutBack,
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(
-                                            left: 8.0,
-                                          ),
-                                          child: LunaGlyph.pin(
-                                            size: 12.5,
-                                            color: timeInk,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 79.0),
-                      child: AnimatedOpacity(
-                        opacity: widget.showDivider ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 200),
-                        child: Divider(
-                          height: 0.6,
-                          thickness: 0.6,
-                          color: dividerColor,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            ),
+          const SizedBox(height: LunaDesign.sectionGap),
+          Text(
+            '还没有对话',
+            style: LunaDesign.sectionTitle.copyWith(color: paper.ink),
           ),
-        ),
-        ),
+          const SizedBox(height: LunaDesign.itemGap),
+          Text(
+            name == null ? '添加一个角色，就能开始聊天。' : '给「$name」发条消息，或选一个你想聊的角色。',
+            style: LunaDesign.body.copyWith(color: paper.muted),
+          ),
+          const SizedBox(height: LunaDesign.sectionGap),
+          FilledButton(
+            key: LunaChatListScreen.emptyActionKey,
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              onStart();
+            },
+            style: FilledButton.styleFrom(
+              backgroundColor: paper.accent,
+              foregroundColor: LunaColors.onFill(paper.accent),
+              minimumSize: const Size(48, 44),
+              textStyle: LunaDesign.body.copyWith(fontWeight: FontWeight.w600),
+            ),
+            child: Text(name == null ? '添加角色开始' : '开始聊天'),
+          ),
+        ],
       ),
     );
   }

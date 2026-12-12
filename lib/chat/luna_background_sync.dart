@@ -649,6 +649,17 @@ extension _LunaBackgroundSync on LunaChatEngine {
           fromInbox: true,
         );
     turn.stagedFromInbox = true;
+    // An Android reply to a send owned by this process may arrive through the
+    // durable inbox too. Only a not-yet-due live delivery in the open chat is
+    // allowed to ring; old rows, cold starts and background catch-up are not.
+    if (localTurn != null &&
+        event.kind == 'detached_reply' &&
+        event.createdAtMs.toInt() >= (_soundResumedAtMs ?? 0) &&
+        event.deliveryTiming?.length == bubbles.length &&
+        (event.deliveryTiming?.firstOrNull?.deliverAtMs.toInt() ?? 0) >=
+            LunaChatEngine._epochMs()) {
+      turn.detachedSoundView = chatSoundVisibility.capture(event.cardId);
+    }
     turn.cachedInputTokens = event.cachedInputTokens;
     turn.totalInputTokens = event.totalInputTokens;
     if ((event.deliveryTiming?.lastOrNull?.deliverAtMs.toInt() ?? 0) >

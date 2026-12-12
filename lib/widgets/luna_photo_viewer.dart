@@ -4,14 +4,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:foryou/widgets/liquid_glass_surface.dart';
 import 'package:foryou/widgets/luna_cover_file_image.dart';
-import 'package:foryou/widgets/luna_icons.dart';
 import 'package:foryou/widgets/luna_photo_actions.dart';
 
 Future<void> showLunaPhotoViewer(
   BuildContext context,
   String path,
-  Object heroTag,
-) {
+  Object heroTag, {
+  required Widget thumbnail,
+}) {
   final reducedMotion = MediaQuery.disableAnimationsOf(context);
   return Navigator.of(context).push<void>(
     PageRouteBuilder<void>(
@@ -28,7 +28,11 @@ Future<void> showLunaPhotoViewer(
         child: ColoredBox(
           color: Colors.black,
           child: SafeArea(
-            child: _PhotoViewer(path: path, heroTag: heroTag),
+            child: _PhotoViewer(
+              path: path,
+              heroTag: heroTag,
+              thumbnail: thumbnail,
+            ),
           ),
         ),
       ),
@@ -37,9 +41,14 @@ Future<void> showLunaPhotoViewer(
 }
 
 class _PhotoViewer extends StatefulWidget {
-  const _PhotoViewer({required this.path, required this.heroTag});
+  const _PhotoViewer({
+    required this.path,
+    required this.heroTag,
+    required this.thumbnail,
+  });
   final String path;
   final Object heroTag;
+  final Widget thumbnail;
 
   @override
   State<_PhotoViewer> createState() => _PhotoViewerState();
@@ -113,23 +122,49 @@ class _PhotoViewerState extends State<_PhotoViewer>
               child: Center(
                 child: LunaPhotoActions(
                   path: widget.path,
-                  child: HeroMode(
-                    enabled: !MediaQuery.disableAnimationsOf(context),
-                    child: Hero(
-                      tag: widget.heroTag,
-                      createRectTween: (begin, end) =>
-                          MaterialRectCenterArcTween(begin: begin, end: end),
-                      child: RepaintBoundary(
-                        // Never stretch a photo across a tablet: cap the
-                        // rendered width and let BoxFit.contain center it.
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 900.0),
-                          child: Image(
-                            image: LunaOriginalFileImage(File(widget.path)),
-                            fit: BoxFit.contain,
-                            gaplessPlayback: true,
-                            errorBuilder: (_, _, _) =>
-                                const Center(child: LunaGlyph.photo(size: 32)),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 900),
+                    child: HeroMode(
+                      enabled: !MediaQuery.disableAnimationsOf(context),
+                      child: Hero(
+                        tag: widget.heroTag,
+                        createRectTween: (begin, end) =>
+                            MaterialRectCenterArcTween(begin: begin, end: end),
+                        flightShuttleBuilder: (_, _, direction, _, to) =>
+                            direction == HeroFlightDirection.push
+                            ? widget.thumbnail
+                            : (to.widget as Hero).child,
+                        // Keep the original's image stream alive while the
+                        // thumbnail flies; it may decode during the flight.
+                        placeholderBuilder: (_, size, child) =>
+                            SizedBox.fromSize(
+                              size: size,
+                              child: Offstage(child: child),
+                            ),
+                        // Reserve the destination before the first decoded
+                        // frame. A loose Image would start at Size.zero and
+                        // Hero would fly the thumbnail down to a point.
+                        child: SizedBox.expand(
+                          child: RepaintBoundary(
+                            child: Image(
+                              image: LunaOriginalFileImage(File(widget.path)),
+                              fit: BoxFit.contain,
+                              frameBuilder: (_, child, frame, sync) =>
+                                  frame != null || sync
+                                  ? child
+                                  : const Center(
+                                      child: CircularProgressIndicator(),
+                                    ),
+                              errorBuilder: (_, _, _) => Center(
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: const Text(
+                                    '无法加载原图',
+                                    style: TextStyle(color: Colors.white),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),

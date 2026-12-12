@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'package:foryou/theme/foryou_role_art.dart';
 import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/luna_wallpaper_availability.dart';
 
@@ -71,6 +72,22 @@ class LunaCharacterAvatar extends StatelessWidget {
     return LunaWallpaperAvailability(
       path: avatarPath,
       builder: (context, existingPath) {
+        final cacheWidth = (size * MediaQuery.devicePixelRatioOf(context))
+            .round()
+            .clamp(64, 512);
+        Widget fallback(BuildContext context) =>
+            cardId.isEmpty || adaptiveMonogram
+            ? _monogram(context, isLight, ink)
+            : Image.asset(
+                ForYouRoleArt.portraitAsset(cardId),
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                cacheWidth: cacheWidth,
+                excludeFromSemantics: true,
+                errorBuilder: (context, _, _) =>
+                    _monogram(context, isLight, ink),
+              );
         final Widget content = existingPath != null
             ? Image.file(
                 File(existingPath),
@@ -79,13 +96,11 @@ class LunaCharacterAvatar extends StatelessWidget {
                 height: size,
                 fit: BoxFit.cover,
                 gaplessPlayback: true,
-                cacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
-                    .round()
-                    .clamp(64, 512),
-                errorBuilder: (context, _, _) =>
-                    _monogram(context, isLight, ink),
+                cacheWidth: cacheWidth,
+                errorBuilder: (context, _, _) => fallback(context),
+                excludeFromSemantics: true,
               )
-            : _monogram(context, isLight, ink);
+            : fallback(context);
 
         return SizedBox.square(
           dimension: size,

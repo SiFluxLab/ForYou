@@ -8,6 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show PlatformInt64, PlatformInt64Util;
 import 'package:foryou/models/luna_chat_models.dart';
 import 'package:foryou/services/luna_background_bridge.dart';
+import 'package:foryou/services/luna_chat_sounds.dart';
 import 'package:foryou/services/luna_chat_storage.dart';
 import 'package:foryou/services/luna_diagnostics.dart';
 import 'package:foryou/services/luna_photo_picker.dart';
@@ -37,12 +38,15 @@ typedef _GroupListSnapshot = (
 );
 
 class LunaGroupChats extends ChangeNotifier {
-  LunaGroupChats(this.drafts) {
+  LunaGroupChats(this.drafts, {LunaChatSounds? chatSounds})
+    : _chatSounds = chatSounds ?? LunaChatSounds.instance {
     LunaRustBridge.personaLibrary.addListener(_onPersonaLibrary);
     LunaUserProfile.nickname.addListener(_refreshRoster);
   }
 
   final LunaComposerDrafts drafts;
+  final LunaChatSounds _chatSounds;
+  final chatSoundVisibility = LunaChatSoundVisibility();
   late final _dispatch = _LunaGroupDispatch(this);
   final _groups = <String, GroupDetailsDto>{};
   final _latest = <String, GroupMessageDto>{};
@@ -96,7 +100,10 @@ class LunaGroupChats extends ChangeNotifier {
   }
 
   void noteComposerEdit(String id) => _dispatch.extendMergeWindow(id);
-  void setForeground(bool foreground) => _dispatch.setForeground(foreground);
+  void setForeground(bool foreground) {
+    chatSoundVisibility.setForeground(foreground);
+    _dispatch.setForeground(foreground);
+  }
 
   @visibleForTesting
   int turnEpochFor(String id) => _dispatch.epochFor(id);
@@ -548,6 +555,7 @@ class LunaGroupChats extends ChangeNotifier {
     StickerDto? sticker,
   }) async {
     if (_disposed || !isReady(id) || !_submitting.add(id)) return false;
+    final soundView = chatSoundVisibility.capture(id);
     final turn = _dispatch.begin(id);
     _interruptProactiveTyping(id);
     final now = clock.now();
@@ -580,6 +588,12 @@ class LunaGroupChats extends ChangeNotifier {
       _syncProactiveSchedule(id);
       if (!_dispatch.current(turn)) return true;
       _publish(id, submitted.row, [submitted.message]);
+      if (soundView != null) {
+        _chatSounds.onMessage(
+          LunaChatSound.send,
+          isVisible: () => !_disposed && soundView(),
+        );
+      }
       _dispatch.accept(turn, submitted.message);
       return true;
     } catch (_) {

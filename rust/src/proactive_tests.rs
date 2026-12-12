@@ -1078,7 +1078,7 @@ fn headless_jni_roundtrip_and_vault_zeroize() {
         let env: JniEnv = &vtable_ptr;
 
         let mut dir_vec = data_dir.as_bytes().to_vec();
-        let out_arr = crate::jni_bridge::Java_com_luna_luna_LunaNativeBridge_nativeListProactiveSchedules(
+        let out_arr = crate::jni_bridge::Java_com_foryou_app_LunaNativeBridge_nativeListProactiveSchedules(
             env,
             std::ptr::null_mut(),
             (&raw mut dir_vec).cast(),

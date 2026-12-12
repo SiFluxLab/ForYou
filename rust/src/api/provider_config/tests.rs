@@ -536,6 +536,38 @@ fn keyless_provider_requests_omit_authentication_but_keep_protocol_headers() {
 }
 
 #[test]
+fn text_provider_requests_use_only_the_selected_protocols_auth_headers() {
+    let client = provider_http_client().unwrap();
+    for (protocol, header, value) in [
+        (ApiProtocol::OpenAiCompatible, "authorization", "Bearer fixture-key"),
+        (ApiProtocol::Anthropic, "x-api-key", "fixture-key"),
+        (ApiProtocol::Gemini, "x-goog-api-key", "fixture-key"),
+    ] {
+        let endpoint = normalize_and_validate_endpoint(protocol, "https://fixture.example".into());
+        let request = apply_reqwest_auth_headers(client.get(endpoint.models_endpoint), protocol, "fixture-key")
+            .build()
+            .unwrap();
+        for name in ["authorization", "x-api-key", "x-goog-api-key"] {
+            let actual = request.headers().get(name);
+            if name == header {
+                let actual = actual.unwrap();
+                assert_eq!(actual.to_str().unwrap(), value);
+                assert!(actual.is_sensitive());
+            } else {
+                assert!(actual.is_none());
+            }
+        }
+        assert_eq!(request.url().query(), None);
+        assert_eq!(
+            request.headers().get("anthropic-version").map(|value| value.to_str().unwrap()),
+            (protocol == ApiProtocol::Anthropic).then_some("2023-06-01"),
+        );
+        assert!(apply_reqwest_auth_headers(client.get("https://fixture.example"), protocol, "bad\nkey")
+            .build().is_err());
+    }
+}
+
+#[test]
 fn configured_endpoints_accept_private_http_without_mislabeling_loopback() {
     let protocol = ApiProtocol::OpenAiCompatible;
     for url in ["http://192.168.1.114:3425/v1", "http://10.0.0.2", "http://172.16.1.1",
@@ -636,6 +668,24 @@ fn endpoint_normalization_strips_leaf_paths_across_protocols() {
         gem.models_endpoint,
         "https://generativelanguage.googleapis.com/v1beta/models"
     );
+
+    for operation in ["generateContent", "streamGenerateContent"] {
+        let base = "https://gemini.example/relay/v1beta";
+        let endpoint = normalize_and_validate_endpoint(
+            ApiProtocol::Gemini,
+            format!("{base}/models/gemini-fixture:{operation}/"),
+        );
+        assert_eq!(endpoint.normalized_base_url, base);
+        assert_eq!(endpoint.models_endpoint, format!("{base}/models"));
+        assert_eq!(
+            gemini_model_endpoint(&endpoint.chat_endpoint, "models/gemini-fixture").unwrap(),
+            format!("{base}/models/gemini-fixture:generateContent"),
+        );
+        let encoded = gemini_model_endpoint(&endpoint.chat_endpoint, "a/../b?query#fragment").unwrap();
+        let url = url::Url::parse(&encoded).unwrap();
+        assert_eq!(url.path(), "/relay/v1beta/models/a%2F..%2Fb%3Fquery%23fragment:generateContent");
+        assert!(url.query().is_none() && url.fragment().is_none());
+    }
 }
 
 #[test]
@@ -834,6 +884,38 @@ fn serve_once_raw(response_head_and_body: Vec<u8>) -> String {
         }
     });
     format!("http://{addr}/")
+}
+
+#[test]
+fn text_probe_401_reports_operation_and_credential_presence_without_upstream_detail() {
+    let _lock = STATE_TEST_LOCK.lock().unwrap();
+    let response = || {
+        let body = r#"{"error":{"message":"part-of-fixture-key"}}"#;
+        serve_once_raw(format!(
+            "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len(),
+        ).into_bytes())
+    };
+    for protocol in [ApiProtocol::OpenAiCompatible, ApiProtocol::Anthropic, ApiProtocol::Gemini] {
+        let catalog = fetch_remote_models(protocol, response(), None, None);
+        assert_eq!(catalog.status_code, 401);
+        assert!(!catalog.ok);
+        assert!(catalog.message.contains(protocol.display_name()));
+        assert!(catalog.message.contains("获取模型列表") && catalog.message.contains("未发送凭据"));
+        assert!(!catalog.message.contains("part-of-fixture-key"));
+
+        for (model, expected) in [("", "模型列表"), ("fixture", "主模型")] {
+            let probe = test_provider_connection(
+                protocol, response(), model.into(), Some("fixture-key-complete".into()), None,
+            );
+            assert_eq!(probe.status_code, 401);
+            assert!(!probe.ok);
+            assert!(probe.message.contains(protocol.display_name()));
+            assert!(probe.message.contains("连接测试") && probe.message.contains(expected));
+            assert!(probe.detail.contains("已发送凭据"));
+            assert!(!probe.detail.contains("part-of-fixture-key"));
+        }
+    }
 }
 
 #[test]
