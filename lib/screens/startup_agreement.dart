@@ -30,7 +30,7 @@ class _LunaStartupAgreementState extends State<LunaStartupAgreement>
   static const _sections = [
     (
       '我只是个空壳框架：',
-      'Luna 本身不内置任何模型，也不提供聊天服务——没接 API 之前，我连“你好”都不会回。所有对话与生成能力均由你自行接入的第三方或本地接口提供。',
+      'ForYou 本身不内置任何模型，也不提供聊天服务——没接入 API 之前，我连“你好”都不会回。所有对话与生成能力均由你自行接入的第三方或本地接口提供。',
     ),
     (
       '数据在本地，账单找厂商：',

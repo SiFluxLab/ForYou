@@ -5,14 +5,14 @@ extension LunaCardDisplayName on CharacterCardDto {
     final remark = remarkName.trim();
     if (remark.isNotEmpty) return remark;
     final fallback = name.trim();
-    return fallback.isEmpty ? 'Luna' : fallback;
+    return fallback.isEmpty ? '小满' : fallback;
   }
 }
 
 abstract final class _LunaProfileBridge {
   static const CharacterCardDto _defaultCharacterCard = CharacterCardDto(
     id: 'luna_default',
-    name: 'Luna',
+    name: '小满',
     remarkName: '',
     description: '温柔自然、细腻懂你的深夜陪伴者',
     characterSetting: '',
@@ -78,7 +78,7 @@ abstract final class _LunaProfileBridge {
 
   static String displayNameFor(String? cardId) {
     final card = cardId == null ? activeCharacterCard : characterCard(cardId);
-    return card?.displayName ?? 'Luna';
+    return card?.displayName ?? '小满';
   }
 
   static CharacterCardDto? characterCard(String id) {
@@ -110,7 +110,7 @@ abstract final class _LunaProfileBridge {
     final String id = card.id.trim().isEmpty
         ? 'card_${prev.cards.length + 1}'
         : card.id.trim();
-    final String name = card.name.trim().isEmpty ? 'Luna' : card.name.trim();
+    final String name = card.name.trim().isEmpty ? '小满' : card.name.trim();
     final CharacterCardDto clean = CharacterCardDto(
       id: id,
       name: name,

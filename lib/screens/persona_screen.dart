@@ -330,7 +330,7 @@ class _PersonaScreenState extends State<PersonaScreen> {
             ? typedName
             : (typedRemark.isNotEmpty
                   ? typedRemark
-                  : (widget.isCreating ? _defaultDraftName : 'Luna'));
+                  : (widget.isCreating ? _defaultDraftName : '小满'));
         return LiquidGlassCard(
           borderRadius: 26.0,
           rimIntensity: 0.60,
@@ -639,7 +639,7 @@ class _PersonaScreenState extends State<PersonaScreen> {
                       icon: LunaGlyph.persona(color: foreground, size: 19.5),
                       label: '角色名称',
                       controller: _nameController,
-                      hint: widget.isCreating ? _defaultDraftName : 'Luna',
+                      hint: widget.isCreating ? _defaultDraftName : '小满',
                     ),
                     const LunaGlassCardDivider(),
                     _singleLineFieldRow(

@@ -53,15 +53,20 @@ void main() {
     WidgetTester tester, {
     required bool isUser,
     required int photoCount,
+    required bool group,
   }) async {
     final messageId = isUser ? 'user_photos' : 'ai_photos';
     final observer = _PushObserver();
+    LunaGroupSpeaker speaker(LunaChatMessage message) =>
+        (name: '小满', avatarPath: '');
     await tester.pumpWidget(
       MaterialApp(
         navigatorObservers: [observer],
         home: Scaffold(
           body: LunaChatFeed(
-            conversationId: 'chat',
+            conversationId: group ? 'group_chat' : 'chat',
+            groupSpeakerFor: group ? speaker : null,
+            groupUserName: group ? '我' : null,
             messages: [
               LunaChatMessage(
                 id: messageId,
@@ -81,40 +86,45 @@ void main() {
     (widget) => widget is Hero && widget.tag == (messageId, index),
   );
 
-  for (final isUser in [true, false]) {
-    for (final photoCount in [1, 2]) {
-      testWidgets(
-        '${isUser ? 'user' : 'AI'} $photoCount photo(s) open the full-screen viewer',
-        (tester) async {
-          final (messageId, observer) = await pumpFeed(
-            tester,
-            isUser: isUser,
-            photoCount: photoCount,
-          );
-          final initialRoutes = observer.routes.length;
-          expect(
-            find.byWidgetPredicate(
-              (widget) =>
-                  widget is Semantics && widget.properties.label == '查看图片',
-            ),
-            findsNWidgets(photoCount),
-          );
-          final tags = {
-            for (final element in find.byType(Hero).evaluate())
-              if (element.widget case Hero(:final tag)) tag,
-          };
-          expect(tags.length, greaterThanOrEqualTo(photoCount));
+  for (final group in [false, true]) {
+    for (final isUser in [true, false]) {
+      for (final photoCount in [1, 2]) {
+        testWidgets(
+          '${group ? 'group' : 'private'} ${isUser ? 'user' : 'AI'} '
+          '$photoCount photo(s) open the full-screen viewer',
+          (tester) async {
+            final (messageId, observer) = await pumpFeed(
+              tester,
+              isUser: isUser,
+              photoCount: photoCount,
+              group: group,
+            );
+            final initialRoutes = observer.routes.length;
+            expect(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is Semantics &&
+                    widget.properties.label == '查看图片',
+              ),
+              findsNWidgets(photoCount),
+            );
+            final tags = {
+              for (final element in find.byType(Hero).evaluate())
+                if (element.widget case Hero(:final tag)) tag,
+            };
+            expect(tags.length, greaterThanOrEqualTo(photoCount));
 
-          for (var index = 0; index < photoCount; index++) {
-            await tester.tap(hero(messageId, index));
-            await tester.pumpAndSettle();
-            expect(observer.routes, hasLength(initialRoutes + index + 1));
-            expect(observer.routes.last, isA<PageRoute<void>>());
-            Navigator.of(tester.element(find.byType(LunaChatFeed))).pop();
-            await tester.pumpAndSettle();
-          }
-        },
-      );
+            for (var index = 0; index < photoCount; index++) {
+              await tester.tap(hero(messageId, index));
+              await tester.pumpAndSettle();
+              expect(observer.routes, hasLength(initialRoutes + index + 1));
+              expect(observer.routes.last, isA<PageRouteBuilder<void>>());
+              Navigator.of(tester.element(find.byType(LunaChatFeed))).pop();
+              await tester.pumpAndSettle();
+            }
+          },
+        );
+      }
     }
   }
 }

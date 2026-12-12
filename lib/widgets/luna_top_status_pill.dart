@@ -164,7 +164,7 @@ class _LunaTopStatusLiquidPillState extends State<LunaTopStatusLiquidPill>
       );
     }
     final textW = measureLunaTextWidth(
-      name.isEmpty ? 'Luna' : name,
+      name.isEmpty ? '小满' : name,
       _nameTextStyle,
       textScaler: textScaler,
     );
@@ -364,7 +364,7 @@ class _LunaTopStatusLiquidPillState extends State<LunaTopStatusLiquidPill>
     final double dpr = MediaQuery.devicePixelRatioOf(context);
     final double radius = widget.height * 0.5;
     final String safeName = widget.displayName.trim().isEmpty
-        ? 'Luna'
+        ? '小满'
         : widget.displayName.trim();
     final foreground = LunaBackdropStyle.glassForegroundOf(context);
     final LunaTopPillStatus activeStatus = widget.effectiveStatus;

@@ -331,6 +331,7 @@ extension _LunaBackgroundSync on LunaChatEngine {
       if (session.active == null && session.merging == null) {
         session.observingNativeJob = true;
         session.typing.beginReading(
+          // 原生任务还没上报 ready 时间时的降级估计，与 Rust 节奏表对齐。
           job.readyToTypeMs ??
               job.createdAtMs +
                   LunaLocalCadence.readingMs(ReplyAttention.regular, 0, 0),

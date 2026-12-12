@@ -357,17 +357,37 @@ class LunaGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final glyph = CustomPaint(
-      size: _wordmark ? Size(size * 3.15, size) : Size.square(size),
-      painter: _GlyphPainter(
-        _draw,
-        color ?? LunaBackdropStyle.glassForegroundOf(context),
-        _variant,
-      ),
+    final ink = color ?? LunaBackdropStyle.glassForegroundOf(context);
+    if (_wordmark) {
+      // The wordmark is set in Nunito so the Latin brand reads soft and round
+      // next to MiSans Chinese copy. Kept as live text instead of vector paths
+      // so the brand name follows the configured ink colour automatically.
+      return Semantics(
+        header: true,
+        label: 'ForYou',
+        child: Text(
+          'ForYou',
+          maxLines: 1,
+          softWrap: false,
+          textHeightBehavior: const TextHeightBehavior(
+            leadingDistribution: TextLeadingDistribution.even,
+          ),
+          style: TextStyle(
+            fontFamily: 'Nunito',
+            fontSize: size * 0.94,
+            height: 1.0,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+            color: ink,
+            decoration: TextDecoration.none,
+          ),
+        ),
+      );
+    }
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _GlyphPainter(_draw, ink, _variant),
     );
-    return _wordmark
-        ? Semantics(header: true, label: 'Luna', child: glyph)
-        : glyph;
   }
 }
 

@@ -120,12 +120,17 @@ class _PhotoViewerState extends State<_PhotoViewer>
                       createRectTween: (begin, end) =>
                           MaterialRectCenterArcTween(begin: begin, end: end),
                       child: RepaintBoundary(
-                        child: Image(
-                          image: LunaOriginalFileImage(File(widget.path)),
-                          fit: BoxFit.contain,
-                          gaplessPlayback: true,
-                          errorBuilder: (_, _, _) =>
-                              const Center(child: LunaGlyph.photo(size: 32)),
+                        // Never stretch a photo across a tablet: cap the
+                        // rendered width and let BoxFit.contain center it.
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 900.0),
+                          child: Image(
+                            image: LunaOriginalFileImage(File(widget.path)),
+                            fit: BoxFit.contain,
+                            gaplessPlayback: true,
+                            errorBuilder: (_, _, _) =>
+                                const Center(child: LunaGlyph.photo(size: 32)),
+                          ),
                         ),
                       ),
                     ),

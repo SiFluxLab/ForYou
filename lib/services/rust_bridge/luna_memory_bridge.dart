@@ -7,7 +7,7 @@ abstract final class _LunaMemoryBridge {
       ValueNotifier<CharacterMemoryVaultDto>(
         const CharacterMemoryVaultDto(
           cardId: 'luna_default',
-          cardName: 'Luna',
+          cardName: '小满',
           summary: '',
           impressionLimit: _fallbackImpressionLimit,
           entries: <MemoryEntryDto>[],

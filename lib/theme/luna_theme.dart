@@ -1,29 +1,53 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Luna's base palette and contrast helpers.
+/// ForYou's palette: warm paper, near-black ink and one coral accent.
+///
+/// The values are intentionally few. Everything that needs a tint derives it
+/// from these (see [LunaColors.accentOnFill]) instead of introducing a new
+/// literal, so re-theming stays a single-file change.
 class LunaColors {
   const LunaColors._();
 
-  /// Pure OLED jet black background (zero gradients, zero color banding).
+  /// True black is still used by shader fallbacks and full-screen photo view.
   static const Color pureBlack = Color(0xFF000000);
-  static const int defaultBackgroundArgb = 0xFF0D0C0B;
-  static const Color defaultBackground = Color(defaultBackgroundArgb);
-  static const int warmIvoryArgb = 0xFFF4EBDD;
-  static const Color ivoryForeground = Color(0xFF302820);
 
-  /// Crisp clean white typography and minimalist rounded glyphs.
-  static const Color primaryText = Color(0xFFF5F5F7);
+  /// Default canvas (settings, lists): warm chalk paper.
+  static const int defaultBackgroundArgb = 0xFFEEEBDE;
+  static const Color defaultBackground = Color(defaultBackgroundArgb);
+
+  /// Chat canvas: a touch warmer than the settings canvas.
+  static const int warmIvoryArgb = 0xFFF3EDE1;
+  static const Color ivoryForeground = Color(0xFF2A241E);
+
+  /// Primary ink on paper.
+  static const Color primaryText = Color(0xFF1C1A17);
   static const Color pureWhite = Color(0xFFFFFFFF);
 
-  /// Signature Sakura Pink for the independent send button, cursor, and handle.
-  static const Color sakuraPink = Color(0xFFF973A8);
-  static const Color sakuraSelection = Color(0x45F973A8);
+  /// ForYou coral. Kept below the WCAG black/white crossover luminance so
+  /// [onFill] resolves to white and body text on the bubble stays at 4.8:1.
+  static const int accentArgb = 0xFFC8433A;
+  static const Color sakuraPink = Color(accentArgb);
+  static const Color sakuraSelection = Color(0x45C8433A);
 
-  static const int defaultUserBubbleArgb = 0xFF57388B;
-  static const int defaultAiBubbleArgb = 0xFF2C2C30;
-  static const Color userBubbleBorder = Color(0x18FFFFFF);
-  static const Color aiBubbleBorder = Color(0x26E2EBFF);
+  /// Softer coral used for highlights, gradients and unread dots.
+  static const Color coralSoft = Color(0xFFE86A5C);
+
+  /// Paper surfaces (cards, sheets, the AI bubble).
+  static const Color paper = Color(0xFFFFFBF1);
+  static const Color paperBorder = Color(0x1F4A3A28);
+
+  /// Muted copy that still clears 4.5:1 on [warmIvoryArgb].
+  static const Color mutedInk = Color(0xFF6E6659);
+
+  /// Night surfaces for the optional dark appearance.
+  static const Color nightCanvas = Color(0xFF0B0B0B);
+  static const Color nightCard = Color(0xFF17171A);
+
+  static const int defaultUserBubbleArgb = 0xFFC8433A;
+  static const int defaultAiBubbleArgb = 0xFFFFFBF1;
+  static const Color userBubbleBorder = Color(0x14FFFFFF);
+  static const Color aiBubbleBorder = Color(0x1F4A3A28);
 
   // The WCAG contrast ratios for black and white cross at this luminance.
   static bool isLight(Color fill) => fill.computeLuminance() >= 0.17913;
@@ -63,7 +87,7 @@ class LunaColors {
       accentOnGlass(context, Theme.of(context).colorScheme.error);
 
   static Color bubbleBorder(Color fill, {required bool isUser}) => isLight(fill)
-      ? const Color(0x28000000)
+      ? paperBorder
       : isUser
       ? userBubbleBorder
       : aiBubbleBorder;
@@ -121,6 +145,13 @@ class LunaBackdropStyle extends InheritedWidget {
     return LunaColors.onFill(color);
   }
 
+  /// True when the current page is light enough that system bars need dark
+  /// icons (Android only draws one shared set of status/navigation icons).
+  static bool lightChromeOf(BuildContext context) {
+    final color = solidColorOf(context);
+    return color != null && color.computeLuminance() >= 0.30;
+  }
+
   @override
   bool updateShouldNotify(LunaBackdropStyle oldWidget) =>
       solidColor != oldWidget.solidColor ||
@@ -144,20 +175,93 @@ final lunaLightUiOverlayStyle = lunaDarkUiOverlayStyle.copyWith(
 
 void configureLunaSystemUi() {
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(lunaDarkUiOverlayStyle);
+  SystemChrome.setSystemUIOverlayStyle(lunaLightUiOverlayStyle);
+}
+
+/// Typography: MiSans carries the Chinese UI, Nunito the Latin wordmark.
+/// Weights are limited to 400/500/600 so the bundled font payload stays small.
+TextTheme buildLunaTextTheme({Color ink = LunaColors.primaryText}) {
+  return TextTheme(
+    displayLarge: TextStyle(fontFamily: 'Nunito', fontSize: 34, height: 1.1),
+    displayMedium: TextStyle(
+      fontFamily: 'MiSans',
+      fontSize: 30,
+      height: 1.16,
+      fontWeight: FontWeight.w600,
+      letterSpacing: -.4,
+      color: ink,
+    ),
+    headlineMedium: TextStyle(
+      fontFamily: 'MiSans',
+      fontSize: 24,
+      height: 1.2,
+      fontWeight: FontWeight.w600,
+      letterSpacing: -.2,
+      color: ink,
+    ),
+    titleLarge: TextStyle(
+      fontFamily: 'MiSans',
+      fontSize: 18,
+      height: 1.28,
+      fontWeight: FontWeight.w600,
+      color: ink,
+    ),
+    titleMedium: TextStyle(
+      fontFamily: 'MiSans',
+      fontSize: 16,
+      height: 1.3,
+      fontWeight: FontWeight.w500,
+      color: ink,
+    ),
+    bodyLarge: TextStyle(
+      fontFamily: 'MiSans',
+      fontSize: 16,
+      height: 1.4,
+      color: ink,
+    ),
+    bodyMedium: TextStyle(
+      fontFamily: 'MiSans',
+      fontSize: 14.5,
+      height: 1.45,
+      color: ink,
+    ),
+    bodySmall: TextStyle(
+      fontFamily: 'MiSans',
+      fontSize: 12.5,
+      height: 1.4,
+      color: LunaColors.mutedInk,
+    ),
+    labelLarge: TextStyle(
+      fontFamily: 'MiSans',
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+      letterSpacing: .1,
+      color: ink,
+    ),
+  );
 }
 
 ThemeData buildLunaTheme({Color accentColor = LunaColors.sakuraPink}) {
+  final scheme = ColorScheme.fromSeed(
+    seedColor: accentColor,
+    brightness: Brightness.light,
+  ).copyWith(
+    surface: LunaColors.defaultBackground,
+    onSurface: LunaColors.primaryText,
+    primary: accentColor,
+    onPrimary: LunaColors.onFill(accentColor),
+    secondary: LunaColors.coralSoft,
+    error: const Color(0xFFB3261E),
+    outlineVariant: LunaColors.paperBorder,
+  );
   return ThemeData(
-    brightness: Brightness.dark,
+    brightness: Brightness.light,
     useMaterial3: true,
+    fontFamily: 'MiSans',
     scaffoldBackgroundColor: LunaColors.defaultBackground,
     canvasColor: LunaColors.defaultBackground,
-    colorScheme: ColorScheme.dark(
-      surface: LunaColors.defaultBackground,
-      onSurface: LunaColors.primaryText,
-      primary: accentColor,
-    ),
+    colorScheme: scheme,
+    textTheme: buildLunaTextTheme(),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: accentColor,
       selectionColor: accentColor.withAlpha(0x45),

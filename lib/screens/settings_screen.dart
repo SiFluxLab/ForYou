@@ -208,7 +208,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     const SizedBox(height: 6.0),
                     Text(
-                      '作者 · younai666',
+                      'ForYou Studio · 基于 Luna (MIT) 改造',
                       style: TextStyle(
                         color: foreground.withValues(alpha: .72),
                         fontSize: 13.0,

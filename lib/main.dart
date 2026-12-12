@@ -79,12 +79,14 @@ class LunaApp extends StatelessWidget {
       valueListenable: LunaRustBridge.appearanceConfig,
       builder: (BuildContext context, AppearanceConfigDto appearance, _) {
         return MaterialApp(
-          title: 'Luna',
+          title: 'ForYou',
           navigatorKey: _appNavigator,
           debugShowCheckedModeBanner: false,
           theme: buildLunaTheme(accentColor: Color(appearance.accentColor)),
           builder: (_, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-            value: lunaDarkUiOverlayStyle,
+            value: Color(appearance.settingsBgColor).computeLuminance() >= 0.3
+                ? lunaLightUiOverlayStyle
+                : lunaDarkUiOverlayStyle,
             child: child!,
           ),
           home: LunaStartupAgreement(

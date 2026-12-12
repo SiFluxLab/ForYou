@@ -1460,7 +1460,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(SettingsScreen.aboutRowKey));
       await tester.pumpAndSettle();
-      expect(find.text('https://github.com/younai666/luna'), findsOneWidget);
+      expect(find.text('https://github.com/SiFluxLab/ForYou'), findsOneWidget);
       expect(find.text('作者 · younai666'), findsOneWidget);
       await tester.tap(find.text('好的'));
       await tester.pumpAndSettle();

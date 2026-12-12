@@ -15,6 +15,7 @@ import 'package:foryou/models/luna_group_mentions.dart';
 import 'package:foryou/services/luna_photo_picker.dart';
 import 'package:foryou/services/luna_rust_bridge.dart';
 import 'package:foryou/src/rust/api/provider_config.dart';
+import 'package:foryou/theme/luna_responsive.dart';
 import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/liquid_glass_surface.dart';
 import 'package:foryou/services/luna_diagnostics.dart';
@@ -125,6 +126,7 @@ class LunaChatFeed extends StatefulWidget {
   static const Duration recallMotion = Duration(milliseconds: 280);
 
   static const Key feedListKey = Key('luna_chat_feed');
+  static const Key contentColumnKey = Key('luna_chat_feed_content_column');
   static const Key copyCapsuleKey = Key('luna_ai_copy_capsule');
   static const Key replyCapsuleKey = Key('luna_reply_capsule');
   static const Key selectAllCapsuleKey = Key('luna_ai_select_all_capsule');
@@ -151,9 +153,29 @@ class LunaChatFeed extends StatefulWidget {
 class _LunaChatFeedState extends State<LunaChatFeed>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const double _defaultInputBarHeight = 56.0;
-  static const double _bottomFeedClearance = 34.0;
-  static const double _topControlsClearance = 104.0;
   static const int _rampSamples = 8;
+
+  // Landscape / short viewports compress the floating header and composer
+  // clearances, so these are resolved from the current window instead of
+  // being portrait-only constants.
+  double get _topControlsClearance =>
+      LunaResponsive.chatTopClearance(context);
+  double get _bottomFeedClearance =>
+      LunaResponsive.chatBottomClearance(context);
+
+  /// Width of the centered conversation column (wide layouts only).
+  double get _feedColumnWidth {
+    final double width = MediaQuery.sizeOf(context).width;
+    return LunaResponsive.isWide(context)
+        ? math.min(width, LunaResponsive.feedMaxWidth)
+        : width;
+  }
+
+  /// Bubble ceiling derived from the actual column (screen minus the 16dp
+  /// sliver gutters), so wide columns never produce over-long lines.
+  double get _bubbleMaxWidth =>
+      math.max(40.0, (_feedColumnWidth - 32.0) * 0.78);
+
   static const double _composerEdgeLeadDp = 36.0;
   static const Duration _groupMotion = Duration(milliseconds: 160);
 
@@ -773,6 +795,7 @@ class _LunaChatFeedState extends State<LunaChatFeed>
       canvas,
       reduceMotion,
       groupMotion,
+      bubbleMaxWidth: _bubbleMaxWidth,
     );
     final Widget listView = FadeTransition(
       // The edge effect can reparent the viewport without replacing it.
@@ -810,8 +833,21 @@ class _LunaChatFeedState extends State<LunaChatFeed>
         ),
       ),
     );
+    // The backdrop keeps painting at full width; only the conversation column
+    // is bounded and centered on tablets / wide landscape windows.
+    final Widget display = LunaResponsive.isWide(context)
+        ? Center(
+            child: ConstrainedBox(
+              key: LunaChatFeed.contentColumnKey,
+              constraints: const BoxConstraints(
+                maxWidth: LunaResponsive.feedMaxWidth,
+              ),
+              child: listView,
+            ),
+          )
+        : listView;
     return _withComposerGeometry(
-      child: listView,
+      child: display,
       builder: (context, geometry, child) => LayoutBuilder(
         builder: (context, constraints) => messages.isEmpty
             ? child

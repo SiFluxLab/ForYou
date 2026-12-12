@@ -122,8 +122,9 @@ extension _LunaFeedRows on _LunaChatFeedState {
     _FeedLayoutMeta meta,
     Color feedCanvasColor,
     bool reduceMotion,
-    Duration groupMotion,
-  ) => SliverList.builder(
+    Duration groupMotion, {
+    required double bubbleMaxWidth,
+  }) => SliverList.builder(
     key: _sliverKey,
     itemCount: messages.length,
     addAutomaticKeepAlives: false,
@@ -208,6 +209,7 @@ extension _LunaFeedRows on _LunaChatFeedState {
               groupMotion: groupMotion,
               child: _LunaMessageBubble(
                 message: message,
+                maxWidth: bubbleMaxWidth,
                 isGroupChat: widget.groupSpeakerFor != null,
                 characterDisplayName:
                     speaker?.name ?? widget.characterDisplayName,

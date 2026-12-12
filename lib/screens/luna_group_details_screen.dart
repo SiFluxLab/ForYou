@@ -315,7 +315,12 @@ class _MemberGrid extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
       child: LayoutBuilder(
         builder: (context, limits) {
-          final columns = (limits.maxWidth / 63).floor().clamp(2, 5);
+          // Max-extent semantics: cells never outgrow 84dp on tablets while
+          // narrow phones keep at least two columns.
+          const double maxCellExtent = 84.0;
+          final columns = (limits.maxWidth / maxCellExtent)
+              .ceil()
+              .clamp(2, 12);
           final width = (limits.maxWidth - (columns - 1) * gap) / columns;
           final size = math.min(48.0, width);
           return Wrap(

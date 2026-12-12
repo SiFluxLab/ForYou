@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import 'package:foryou/theme/luna_responsive.dart';
 import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/liquid_glass_surface.dart';
 import 'package:foryou/widgets/luna_glass_motion.dart';
@@ -361,9 +362,11 @@ class _LunaFloatingNavigationDockState extends State<LunaFloatingNavigationDock>
     final LunaGlassTone tone = LunaBackdropStyle.glassToneOf(context);
     final bool isLight = tone == LunaGlassTone.light;
     final Color foreground = LunaBackdropStyle.glassForegroundOf(context);
-    final double maxDockWidth =
-        _count * LunaFloatingNavigationDock._maxItemExtent +
-        LunaFloatingNavigationDock._barPadding * 4.0;
+    final double maxDockWidth = math.min(
+      LunaResponsive.dockMaxWidth,
+      _count * LunaFloatingNavigationDock._maxItemExtent +
+          LunaFloatingNavigationDock._barPadding * 4.0,
+    );
 
     final List<BoxShadow> shadows = <BoxShadow>[
       BoxShadow(

@@ -3,6 +3,7 @@ part of '../luna_chat_feed.dart';
 class _LunaMessageBubble extends StatefulWidget {
   const _LunaMessageBubble({
     required this.message,
+    required this.maxWidth,
     required this.characterDisplayName,
     required this.borderRadius,
     required this.groupMotion,
@@ -23,6 +24,9 @@ class _LunaMessageBubble extends StatefulWidget {
   });
 
   final LunaChatMessage message;
+
+  /// Ceiling derived from the conversation column width, not the raw screen.
+  final double maxWidth;
   final String characterDisplayName;
   final BorderRadius borderRadius;
   final Duration groupMotion;
@@ -382,7 +386,7 @@ class _LunaMessageBubbleState extends State<_LunaMessageBubble>
     if (message.isSystemEvent) return _groupNotice(message.text);
     final bool isSelecting = widget.isSelecting;
     final bool canSelect = !isSelecting && widget.onLongPressSelect != null;
-    final double maxWidth = MediaQuery.sizeOf(context).width * 0.78;
+    final double maxWidth = widget.maxWidth;
     final Key bubbleKey = message.isUser
         ? LunaChatFeed.userBubbleKey(message.id)
         : LunaChatFeed.aiBubbleKey(message.id);

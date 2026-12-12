@@ -390,7 +390,7 @@ class _LunaChatScreenState extends State<LunaChatScreen>
 
                   // 3. Top-left circular Liquid Glass back button (`←`)
                   Positioned(
-                    left: _topHorizontalInset,
+                    left: safePadding.left + _topHorizontalInset,
                     top: topButtonTop,
                     child: LiquidGlassCircleButton(
                       key: LunaChatScreen.backButtonKey,
@@ -459,7 +459,7 @@ class _LunaChatScreenState extends State<LunaChatScreen>
 
                   // 5. Top-right circular Liquid Glass role settings button (`⚙`)
                   Positioned(
-                    right: _topHorizontalInset,
+                    right: safePadding.right + _topHorizontalInset,
                     top: topButtonTop,
                     child: LiquidGlassCircleButton(
                       key: LunaChatScreen.settingsButtonKey,

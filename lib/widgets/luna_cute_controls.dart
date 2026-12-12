@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'package:foryou/services/luna_rust_bridge.dart';
 import 'package:foryou/src/rust/api/provider_config.dart';
+import 'package:foryou/theme/luna_responsive.dart';
 import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/liquid_glass_surface.dart';
 import 'package:foryou/widgets/luna_cover_file_image.dart';
@@ -63,10 +64,15 @@ class LunaSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final safe = MediaQuery.paddingOf(context);
+    final pageInset = LunaResponsive.pagePadding(context);
+    final double contentMax = LunaResponsive.contentMaxWidth(context);
+    // The constrained box includes the horizontal gutters so the cards
+    // themselves land on `contentMaxWidth`.
+    final double columnMax = contentMax + pageInset.horizontal;
     final padding = EdgeInsets.fromLTRB(
-      16 + safe.left,
+      pageInset.left,
       safe.top + 82,
-      16 + safe.right,
+      pageInset.right,
       safe.bottom + bottomPadding,
     );
     return Scaffold(
@@ -101,12 +107,20 @@ class LunaSettingsPage extends StatelessWidget {
                         ),
                       ],
                     );
+                    // Keep reading lines short on tablets: bound the scroll
+                    // column and center it while the backdrop stays full-bleed.
+                    final content = Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: columnMax),
+                        child: list,
+                      ),
+                    );
                     return onBackgroundTap == null
-                        ? list
+                        ? content
                         : GestureDetector(
                             behavior: HitTestBehavior.translucent,
                             onTap: onBackgroundTap,
-                            child: list,
+                            child: content,
                           );
                   },
                 ),
@@ -1005,7 +1019,9 @@ class LunaGlassCardDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18.0),
+      padding: EdgeInsets.symmetric(
+        horizontal: LunaResponsive.isWide(context) ? 28.0 : 18.0,
+      ),
       child: Divider(
         height: 1.0,
         thickness: 0.7,
@@ -1851,7 +1867,7 @@ class LunaSettingsRow extends StatelessWidget {
             width: double.infinity,
             child: Padding(
               padding: EdgeInsets.symmetric(
-                horizontal: 18,
+                horizontal: LunaResponsive.isWide(context) ? 28.0 : 18.0,
                 vertical: verticalPadding,
               ),
               child: LayoutBuilder(

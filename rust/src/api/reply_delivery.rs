@@ -56,11 +56,11 @@ pub struct CadenceTuning {
 
     // ---- Typing and bubble pacing (`plan_reply_delivery`) ----
     /// Typing duration per character, per attention.
-    pub typing_ms_per_char: [i64; 5],
+    pub ms_per_char: [i64; 5],
     /// Extra typing tail once the per-bubble budget saturates, per attention.
-    pub typing_tail_ms: [i64; 5],
+    pub tail_ms: [i64; 5],
     /// Character cost is linear up to this cap, then saturates through the tail.
-    pub typing_soft_cap_ms: i64,
+    pub soft_cap_ms: i64,
     /// Quiet gap before a follow-up bubble.
     pub bubble_gap_base_ms: i64,
     /// Extra quiet gap per character of the follow-up bubble.
@@ -131,24 +131,6 @@ pub struct CadenceTuning {
     pub recall_cap_ms: i64,
 }
 
-impl CadenceTuning {
-    fn notice_and_think(&self, attention: ReplyAttention) -> i64 {
-        self.notice_and_think_ms[attention.index()]
-    }
-
-    fn typing_ms_per_char(&self, attention: ReplyAttention) -> i64 {
-        self.typing_ms_per_char[attention.index()]
-    }
-
-    fn typing_tail(&self, attention: ReplyAttention) -> i64 {
-        self.typing_tail_ms[attention.index()]
-    }
-
-    fn breath(&self, attention: ReplyAttention) -> i64 {
-        self.breath_ms[attention.index()]
-    }
-}
-
 impl Default for CadenceTuning {
     fn default() -> Self {
         Self {
@@ -160,9 +142,9 @@ impl Default for CadenceTuning {
             extra_photo_reading_ms: 750,
             reading_cap_ms: 8000,
 
-            typing_ms_per_char: [245, 330, 295, 505, 365],
-            typing_tail_ms: [4100, 4800, 4600, 6900, 5400],
-            typing_soft_cap_ms: 1800,
+            ms_per_char: [245, 330, 295, 505, 365],
+            tail_ms: [4100, 4800, 4600, 6900, 5400],
+            soft_cap_ms: 1800,
             bubble_gap_base_ms: 210,
             bubble_gap_per_char_ms: 12,
             bubble_gap_char_cap: 35,
@@ -300,7 +282,7 @@ fn reply_reading_ms_with(
     let photos = i64::from(photos);
     // Long paragraphs take longer to scan, with a progressively smaller cost
     // per extra character. Seeing an attachment has its own reading budget.
-    let budget = tuning.notice_and_think(attention)
+    let budget = tuning.notice_and_think_ms[attention.index()]
         + tuning.reading_ms_per_char * text.min(tuning.reading_long_text_chars)
         + tuning.reading_long_ms_per_char * (text - tuning.reading_long_text_chars).max(0)
         + if photos == 0 {
@@ -367,19 +349,19 @@ fn plan_reply_delivery_with(
         .enumerate()
         .map(|(index, bubble)| {
             let characters = bubble.text.chars().count() as i64;
-            let raw = characters * tuning.typing_ms_per_char(attention);
-            let extra = (raw - tuning.typing_soft_cap_ms).max(0);
-            let tail = tuning.typing_tail(attention).max(1);
+            let raw = characters * tuning.ms_per_char[attention.index()];
+            let extra = (raw - tuning.soft_cap_ms).max(0);
+            let tail = tuning.tail_ms[attention.index()].max(1);
             let budget = if characters == 0 {
                 tuning.media_bubble_ms
             } else {
-                raw.min(tuning.typing_soft_cap_ms) + tail * extra / (tail + extra)
+                raw.min(tuning.soft_cap_ms) + tail * extra / (tail + extra)
             };
             let quiet = if index == 0 {
                 0
             } else {
                 tuning.bubble_gap_base_ms
-                    + tuning.breath(attention)
+                    + tuning.breath_ms[attention.index()]
                     + characters.min(tuning.bubble_gap_char_cap) * tuning.bubble_gap_per_char_ms
                     + if after_recall {
                         tuning.after_recall_gap_ms
@@ -428,7 +410,7 @@ fn plan_reply_delivery_with(
                         ) * tuning.hesitation_pause_jitter_ms
                 } else {
                     tuning.pause_base_ms
-                        + tuning.breath(attention)
+                        + tuning.breath_ms[attention.index()]
                         + jitter(index, characters, PAUSE_SALT, tuning.pause_jitter_mod)
                             * tuning.pause_jitter_ms
                 }
@@ -488,4 +470,408 @@ fn plan_reply_delivery_with(
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reading_budget_scales_with_text_and_photos() {
+        assert_eq!(
+            ReplyAttention::Regular.with_chat_gap(Some(100)),
+            ReplyAttention::Engaged
+        );
+        assert_eq!(
+            ReplyAttention::Busy.with_chat_gap(Some(100)),
+            ReplyAttention::Busy
+        );
+        let short = reply_reading_ms(ReplyAttention::Engaged, 4, 0);
+        assert!(short > 1_000);
+        assert!(reply_reading_ms(ReplyAttention::Engaged, 200, 0) - short > 4_000);
+        assert!(reply_reading_ms(ReplyAttention::Engaged, 4, 1) - short > 2_000);
+    }
+
+    fn plan_texts(
+        tuning: &CadenceTuning,
+        attention: ReplyAttention,
+        rhythm: ReplyTypingRhythm,
+        texts: &[&str],
+        ready_to_type_ms: i64,
+        result_ready_ms: i64,
+        not_before_ms: i64,
+        credit_request_time: bool,
+    ) -> Vec<ReplyDeliveryTiming> {
+        plan_reply_delivery_with(
+            tuning,
+            texts
+                .iter()
+                .map(|&text| ReplyDeliveryBubble {
+                    text: text.into(),
+                    recalled: false,
+                })
+                .collect(),
+            attention,
+            rhythm,
+            ready_to_type_ms,
+            result_ready_ms,
+            not_before_ms,
+            credit_request_time,
+        )
+    }
+
+    fn natural_plan(attention: ReplyAttention, texts: &[&str]) -> Vec<ReplyDeliveryTiming> {
+        plan_texts(
+            &CadenceTuning::default(),
+            attention,
+            ReplyTypingRhythm::Steady,
+            texts,
+            0,
+            5_000,
+            7_000,
+            true,
+        )
+    }
+
+    #[test]
+    fn natural_pauses_follow_cues_and_stop_after_two() {
+        let paused = |texts: &[&str]| {
+            natural_plan(ReplyAttention::Regular, texts)
+                .iter()
+                .enumerate()
+                .filter_map(|(index, timing)| timing.pause_at_ms.map(|_| index))
+                .collect::<Vec<_>>()
+        };
+        assert!(paused(&["收到啦", "等会儿见"]).is_empty());
+        assert_eq!(paused(&["收到啦", "其实我还有个想法"]), [1]);
+        assert_eq!(paused(&["收到啦", "不过说真的", "我想想…", "算了先聊这件事"]), [1, 2]);
+    }
+
+    #[test]
+    fn a_short_hesitation_types_pauses_and_resumes_before_delivery() {
+        for (attention, text) in [
+            (ReplyAttention::Reflective, "我想了想还是这样"),
+            (ReplyAttention::Engaged, "其实也不着急"),
+        ] {
+            let timing = &natural_plan(attention, &[text, "就这么定了"])[0];
+            let pause = timing.pause_at_ms.unwrap();
+            let resume = timing.resume_at_ms.unwrap();
+            assert!(timing.typing_at_ms >= 5_000);
+            assert!((1_200..=1_600).contains(&(pause - timing.typing_at_ms)));
+            assert!((1_500..=2_000).contains(&(resume - pause)));
+            assert!((500..=800).contains(&(timing.deliver_at_ms - resume)));
+            assert!(timing.deliver_at_ms >= 7_000);
+        }
+    }
+
+    #[test]
+    fn automatic_followup_delay_moves_with_attention() {
+        assert_eq!(
+            [ReplyAttention::Engaged, ReplyAttention::Regular, ReplyAttention::Reflective,
+             ReplyAttention::Busy, ReplyAttention::Drowsy].map(ReplyAttention::followup_delay_sec),
+            [4, 5, 6, 7, 8],
+        );
+    }
+
+    #[test]
+    fn delivery_credits_provider_time_and_preloads_a_short_followup_silently() {
+        let bubbles = |text: &str| {
+            vec![ReplyDeliveryBubble {
+                text: text.into(),
+                recalled: false,
+            }]
+        };
+        let plan = |text: &str, ready, result, earliest, credit| {
+            plan_reply_delivery(
+                bubbles(text),
+                ReplyAttention::Regular,
+                ReplyTypingRhythm::Steady,
+                ready,
+                result,
+                earliest,
+                credit,
+            )
+            .remove(0)
+        };
+        let fast = plan("先听我说完这件事", 2_000, 200, 0, true);
+        let slow = plan("先听我说完这件事", 2_000, 3_500, 0, true);
+        assert_eq!(fast.typing_at_ms, 2_000);
+        assert_eq!(fast.deliver_at_ms, slow.deliver_at_ms);
+        assert_eq!(
+            plan("先听我说完这件事", 2_000, 15_000, 0, true).deliver_at_ms,
+            15_620
+        );
+        let short_followup = plan("好", 0, 0, 6_000, false);
+        assert_eq!(
+            (short_followup.typing_at_ms, short_followup.deliver_at_ms),
+            (5_670, 6_000)
+        );
+    }
+
+    #[test]
+    fn delivery_times_are_strictly_monotonic_and_pauses_stay_inside_the_bubble() {
+        let tuning = CadenceTuning::default();
+        let texts = ["我在听", "嗯", "但这件事我有一个问题想先和你商量一下", "好"];
+        for attention in [
+            ReplyAttention::Engaged,
+            ReplyAttention::Regular,
+            ReplyAttention::Busy,
+            ReplyAttention::Drowsy,
+            ReplyAttention::Reflective,
+        ] {
+            let plan = plan_texts(
+                &tuning,
+                attention,
+                ReplyTypingRhythm::SinglePause,
+                &texts,
+                0,
+                1_234,
+                0,
+                true,
+            );
+            for pair in plan.windows(2) {
+                assert!(
+                    pair[1].deliver_at_ms > pair[0].deliver_at_ms,
+                    "{attention:?} delivery must strictly increase: {plan:?}"
+                );
+                assert!(
+                    pair[1].typing_at_ms > pair[0].deliver_at_ms,
+                    "{attention:?} bubbles must not overlap: {plan:?}"
+                );
+            }
+            for timing in &plan {
+                assert!(timing.typing_at_ms <= timing.deliver_at_ms);
+                assert!(
+                    timing.deliver_at_ms - timing.typing_at_ms <= tuning.max_bubble_typing_ms
+                );
+                match (timing.pause_at_ms, timing.resume_at_ms) {
+                    (Some(pause), Some(resume)) => {
+                        assert!(timing.typing_at_ms <= pause);
+                        assert!(pause < resume);
+                        assert!(resume <= timing.deliver_at_ms);
+                    }
+                    (None, None) => {}
+                    other => panic!("pause/resume must both be set: {other:?}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn long_text_and_photos_saturate_at_the_reading_and_typing_caps() {
+        let tuning = CadenceTuning::default();
+        assert_eq!(
+            reply_reading_ms(ReplyAttention::Regular, 4_000, 0),
+            tuning.reading_cap_ms
+        );
+        assert_eq!(
+            reply_reading_ms(ReplyAttention::Regular, 10, 12),
+            tuning.reading_cap_ms
+        );
+        let long_text = "啊".repeat(2_000);
+        for attention in [
+            ReplyAttention::Engaged,
+            ReplyAttention::Regular,
+            ReplyAttention::Busy,
+            ReplyAttention::Drowsy,
+            ReplyAttention::Reflective,
+        ] {
+            let timing = plan_texts(
+                &tuning,
+                attention,
+                ReplyTypingRhythm::SinglePause,
+                &[long_text.as_str()],
+                0,
+                0,
+                0,
+                false,
+            )
+            .remove(0);
+            assert!(timing.pause_at_ms.is_some(), "{attention:?} should pause");
+            assert!(
+                timing.deliver_at_ms - timing.typing_at_ms <= tuning.max_bubble_typing_ms,
+                "{attention:?} bubble exceeded the physical typing cap"
+            );
+        }
+    }
+
+    #[test]
+    fn image_only_bubbles_use_an_independent_media_budget() {
+        let tuning = CadenceTuning::default();
+        let timing = plan_texts(
+            &tuning,
+            ReplyAttention::Regular,
+            ReplyTypingRhythm::Steady,
+            &[""],
+            0,
+            0,
+            0,
+            false,
+        )
+        .remove(0);
+        assert_eq!(
+            timing.deliver_at_ms - timing.typing_at_ms,
+            tuning.media_bubble_ms
+        );
+        assert!(tuning.media_bubble_ms > 520);
+
+        let mut custom = tuning;
+        custom.media_bubble_ms = 1_234;
+        let timing = plan_texts(
+            &custom,
+            ReplyAttention::Regular,
+            ReplyTypingRhythm::Steady,
+            &[""],
+            0,
+            0,
+            0,
+            false,
+        )
+        .remove(0);
+        assert_eq!(timing.deliver_at_ms - timing.typing_at_ms, 1_234);
+    }
+
+    #[test]
+    fn zero_character_bubbles_keep_a_media_typing_budget() {
+        let tuning = CadenceTuning::default();
+        let plan = plan_texts(
+            &tuning,
+            ReplyAttention::Regular,
+            ReplyTypingRhythm::Steady,
+            &["", "", ""],
+            0,
+            0,
+            0,
+            false,
+        );
+        for timing in &plan {
+            assert_eq!(
+                timing.deliver_at_ms - timing.typing_at_ms,
+                tuning.media_bubble_ms
+            );
+        }
+        assert!(plan
+            .windows(2)
+            .all(|pair| pair[1].deliver_at_ms > pair[0].deliver_at_ms));
+    }
+
+    fn hesitation_lead(tuning: &CadenceTuning, characters: usize) -> i64 {
+        let text = format!("…{}", "啊".repeat(characters.saturating_sub(1)));
+        let timing = plan_texts(
+            tuning,
+            ReplyAttention::Reflective,
+            ReplyTypingRhythm::Steady,
+            &[text.as_str()],
+            0,
+            0,
+            0,
+            false,
+        )
+        .remove(0);
+        timing.pause_at_ms.unwrap() - timing.typing_at_ms
+    }
+
+    #[test]
+    fn jitter_is_deterministic_and_does_not_cycle_with_character_count() {
+        let tuning = CadenceTuning::default();
+        let plan_once = plan_texts(
+            &tuning,
+            ReplyAttention::Reflective,
+            ReplyTypingRhythm::Steady,
+            &["我想了想还是这样", "就这么定了"],
+            0,
+            5_000,
+            7_000,
+            true,
+        );
+        let plan_twice = plan_texts(
+            &tuning,
+            ReplyAttention::Reflective,
+            ReplyTypingRhythm::Steady,
+            &["我想了想还是这样", "就这么定了"],
+            0,
+            5_000,
+            7_000,
+            true,
+        );
+        assert_eq!(plan_once, plan_twice, "same input must be reproducible");
+
+        // With the old `characters % 5` jitter, 6 and 11 characters always
+        // landed on the same bucket (1 and 1). The hash must break that cycle.
+        assert_ne!(
+            hesitation_lead(&tuning, 6),
+            hesitation_lead(&tuning, 11),
+            "lead jitter must not repeat every five characters"
+        );
+        let buckets = i64::from(tuning.hesitation_lead_span);
+        for characters in 6..=12 {
+            let lead = hesitation_lead(&tuning, characters);
+            assert!(lead >= tuning.hesitation_lead_base_ms);
+            assert!(
+                lead
+                    < tuning.hesitation_lead_base_ms
+                        + buckets * tuning.hesitation_lead_jitter_ms
+            );
+        }
+    }
+
+    #[test]
+    fn cadence_tuning_overrides_the_defaults() {
+        let default = CadenceTuning::default();
+        let mut tuning = default;
+        tuning.notice_and_think_ms[ReplyAttention::Regular.index()] = 10;
+        tuning.reading_ms_per_char = 1;
+        tuning.reading_long_ms_per_char = 0;
+        tuning.reading_cap_ms = 900;
+        assert_eq!(reply_reading_ms_with(&tuning, ReplyAttention::Regular, 100, 0), 110);
+        tuning.reading_ms_per_char = default.reading_ms_per_char;
+        tuning.reading_long_ms_per_char = default.reading_long_ms_per_char;
+        assert_eq!(
+            reply_reading_ms_with(&tuning, ReplyAttention::Regular, 100_000, 0),
+            900
+        );
+
+        let slow = plan_texts(
+            &default,
+            ReplyAttention::Regular,
+            ReplyTypingRhythm::Steady,
+            &["我在听"],
+            0,
+            0,
+            0,
+            false,
+        );
+        tuning.ms_per_char[ReplyAttention::Regular.index()] = 20;
+        let fast = plan_texts(
+            &tuning,
+            ReplyAttention::Regular,
+            ReplyTypingRhythm::Steady,
+            &["我在听"],
+            0,
+            0,
+            0,
+            false,
+        );
+        assert!(fast[0].deliver_at_ms < slow[0].deliver_at_ms);
+    }
+
+    #[test]
+    fn a_stale_not_before_never_produces_negative_delays() {
+        let tuning = CadenceTuning::default();
+        let plan = plan_texts(
+            &tuning,
+            ReplyAttention::Regular,
+            ReplyTypingRhythm::Steady,
+            &["先听我说完这件事", "嗯"],
+            0,
+            10_000,
+            -50_000,
+            true,
+        );
+        assert!(plan[0].typing_at_ms >= 10_000);
+        for timing in &plan {
+            assert!(timing.typing_at_ms >= 10_000);
+            assert!(timing.deliver_at_ms > timing.typing_at_ms);
+        }
+    }
 }

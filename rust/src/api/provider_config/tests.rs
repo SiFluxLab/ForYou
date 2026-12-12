@@ -400,10 +400,10 @@ fn appearance_swatches_migrate_from_saved_colors() {
     let fresh: PersistedState = serde_json::from_str(r#"{"appearance":{}}"#).unwrap();
     assert_eq!(fresh.appearance, AppearanceConfigDto::default());
     assert_eq!(fresh.appearance.preset_id, APPEARANCE_COLOR_CONFIG_ID);
-    assert_eq!(fresh.appearance.chat_bg_color, 0xFFF4EBDD);
-    assert_eq!(fresh.appearance.settings_bg_color, 0xFFF4EBDD);
-    assert_eq!(fresh.appearance.user_bubble_color, 0xFF57388B);
-    assert_eq!(fresh.appearance.ai_bubble_color, 0xFF2C2C30);
+    assert_eq!(fresh.appearance.chat_bg_color, 0xFFF3EDE1);
+    assert_eq!(fresh.appearance.settings_bg_color, 0xFFEEEBDE);
+    assert_eq!(fresh.appearance.user_bubble_color, 0xFFC8433A);
+    assert_eq!(fresh.appearance.ai_bubble_color, 0xFFFFFBF1);
 
     let cases: &[(&str, [u32; 4], [u32; 4])] = &[
         (

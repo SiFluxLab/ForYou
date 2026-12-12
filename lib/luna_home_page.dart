@@ -413,7 +413,7 @@ class _LunaHomePageState extends State<LunaHomePage>
     final List<LunaDockDestination> destinations = <LunaDockDestination>[
       LunaDockDestination(
         key: LunaHomePage.tabLunaKey,
-        label: 'Luna',
+        label: '对话',
         icon: (color, selected) =>
             LunaGlyph.chatTab(size: 22.5, color: color, filled: selected),
       ),

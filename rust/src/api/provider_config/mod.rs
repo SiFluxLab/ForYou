@@ -474,7 +474,7 @@ pub struct AppearanceConfigDto {
     pub preset_id: String,
     #[serde(default = "default_accent_color")]
     pub accent_color: u32,
-    #[serde(default = "default_background_color")]
+    #[serde(default = "default_chat_background_color")]
     pub chat_bg_color: u32,
     #[serde(default)]
     pub chat_bg_image_path: String,
@@ -493,19 +493,24 @@ fn default_preset_id() -> String {
 }
 
 fn default_accent_color() -> u32 {
-    0xFFF973A8
+    0xFFC8433A
 }
 
 fn default_background_color() -> u32 {
-    0xFFF4EBDD
+    0xFFEEEBDE
+}
+
+/// The chat canvas is a touch warmer than the settings canvas.
+fn default_chat_background_color() -> u32 {
+    0xFFF3EDE1
 }
 
 fn default_user_bubble_color() -> u32 {
-    0xFF57388B
+    0xFFC8433A
 }
 
 fn default_ai_bubble_color() -> u32 {
-    0xFF2C2C30
+    0xFFFFFBF1
 }
 
 impl Default for AppearanceConfigDto {
@@ -513,7 +518,7 @@ impl Default for AppearanceConfigDto {
         Self {
             preset_id: default_preset_id(),
             accent_color: default_accent_color(),
-            chat_bg_color: default_background_color(),
+            chat_bg_color: default_chat_background_color(),
             chat_bg_image_path: String::new(),
             settings_bg_color: default_background_color(),
             settings_bg_image_path: String::new(),

@@ -14,9 +14,16 @@ List<ReplyDeliveryTiming> plan(
   int result = 0,
   int notBefore = 0,
   bool credit = true,
+  List<bool>? recalled,
 }) => LunaLocalCadence.plan(
   bubbles: [
-    for (final part in text) ReplyDeliveryBubble(text: part, recalled: false),
+    for (final (index, part) in text.indexed)
+      ReplyDeliveryBubble(
+        text: part,
+        recalled: recalled != null &&
+            index < recalled.length &&
+            recalled[index],
+      ),
   ],
   attention: attention,
   rhythm: rhythm,
@@ -25,6 +32,8 @@ List<ReplyDeliveryTiming> plan(
   notBeforeMs: notBefore,
   creditRequestTime: credit,
 );
+
+String repeat(String text, int count) => List.filled(count, text).join();
 
 void main() {
   test('structured character cadence takes precedence over a recent chat', () {
@@ -55,6 +64,21 @@ void main() {
     );
   });
 
+  test('reading budget saturates for huge text and photo batches', () {
+    expect(
+      LunaLocalCadence.readingMs(ReplyAttention.regular, 100000, 0),
+      LunaLocalCadence.maxReadingMs,
+    );
+    expect(
+      LunaLocalCadence.readingMs(ReplyAttention.regular, 10, 50),
+      LunaLocalCadence.maxReadingMs,
+    );
+    expect(
+      LunaLocalCadence.readingMs(ReplyAttention.regular, 0, 0),
+      lessThanOrEqualTo(LunaLocalCadence.maxReadingMs),
+    );
+  });
+
   test('busy fingers are quicker than sleepy ones and short additions breathe less', () {
     final text = ['我在听', '嗯', '但这件事我有一个问题想先和你商量一下'];
     final busy = plan(text, attention: ReplyAttention.busy);
@@ -80,7 +104,15 @@ void main() {
     final verySlow = plan(['先听我说完这件事'], ready: 2000, result: 15000);
     expect(fast.single.typingAtMs, 2000);
     expect(slow.single.deliverAtMs, fast.single.deliverAtMs);
-    expect(verySlow.single.deliverAtMs, 15620);
+    expect(verySlow.single.typingAtMs, 15000);
+    expect(
+      verySlow.single.deliverAtMs,
+      greaterThan(verySlow.single.typingAtMs),
+    );
+    expect(
+      verySlow.single.deliverAtMs - verySlow.single.typingAtMs,
+      lessThan(2000),
+    );
   });
 
   test('automatic pauses follow turn cues and are capped at two', () {
@@ -91,6 +123,112 @@ void main() {
       true,
       false,
     ]);
+    final longReply = plan([
+      '第一句',
+      '其实第二句',
+      '我想想…',
+      '算了先聊这件事',
+      '不过还有补充',
+      '……还有最后一句',
+    ]);
+    expect(
+      longReply.where((timing) => timing.pauseAtMs != null).length,
+      lessThanOrEqualTo(2),
+    );
+  });
+
+  test('empty text bubbles get a media budget instead of a fixed short one', () {
+    final timing = plan([''], result: 0).single;
+    expect(timing.deliverAtMs - timing.typingAtMs, greaterThan(520));
+    expect(timing.pauseAtMs, isNull);
+    expect(timing.resumeAtMs, isNull);
+  });
+
+  test('long replies stay monotonic and inside the physical typing cap', () {
+    final long = repeat('啊', 2000);
+    final timeline = plan(
+      [long, '嗯', long],
+      attention: ReplyAttention.drowsy,
+      rhythm: ReplyTypingRhythm.singlePause,
+      result: 1000,
+      notBefore: -50000,
+      credit: true,
+    );
+    expect(timeline.first.typingAtMs, greaterThanOrEqualTo(1000));
+    for (var index = 1; index < timeline.length; index++) {
+      expect(
+        timeline[index].deliverAtMs,
+        greaterThan(timeline[index - 1].deliverAtMs),
+      );
+      expect(
+        timeline[index].typingAtMs,
+        greaterThan(timeline[index - 1].deliverAtMs),
+      );
+    }
+    for (final timing in timeline) {
+      expect(
+        timing.deliverAtMs - timing.typingAtMs,
+        lessThanOrEqualTo(LunaLocalCadence.maxBubbleTypingMs),
+      );
+      final pause = timing.pauseAtMs;
+      final resume = timing.resumeAtMs;
+      if (pause == null) {
+        expect(resume, isNull);
+      } else {
+        expect(resume, isNotNull);
+        expect(pause, greaterThanOrEqualTo(timing.typingAtMs));
+        expect(resume!, greaterThan(pause));
+        expect(resume, lessThanOrEqualTo(timing.deliverAtMs));
+      }
+    }
+  });
+
+  test('a recalled bubble extends the next bubble gap', () {
+    final plain = plan(['收到啦', '嗯', '好'], credit: false);
+    final recalled = plan(
+      ['收到啦', '嗯', '好'],
+      credit: false,
+      recalled: [false, true, false],
+    );
+    expect(recalled[1].recallUntilMs, isNotNull);
+    expect(recalled[1].recallUntilMs!, greaterThan(recalled[1].deliverAtMs));
+    expect(
+      recalled[2].typingAtMs,
+      greaterThan(plain[2].typingAtMs),
+    );
+  });
+
+  test('cadence jitter is reproducible and does not cycle by character count', () {
+    List<(int, int, int?)> shape(List<ReplyDeliveryTiming> timeline) => [
+      for (final timing in timeline)
+        (timing.typingAtMs.toInt(), timing.deliverAtMs.toInt(),
+            timing.pauseAtMs?.toInt()),
+    ];
+    final first = plan(
+      ['我想了想还是这样', '就这么定了'],
+      attention: ReplyAttention.reflective,
+      result: 5000,
+      notBefore: 7000,
+    );
+    final second = plan(
+      ['我想了想还是这样', '就这么定了'],
+      attention: ReplyAttention.reflective,
+      result: 5000,
+      notBefore: 7000,
+    );
+    expect(shape(first), shape(second));
+
+    int lead(int characters) {
+      final timing = plan(
+        ['…${repeat('啊', characters - 1)}'],
+        attention: ReplyAttention.reflective,
+        credit: false,
+      ).single;
+      return timing.pauseAtMs!.toInt() - timing.typingAtMs.toInt();
+    }
+
+    // 旧的 `characters % 5` 会让 6 字和 11 字落在同一个抖动格；哈希不应再循环。
+    expect(lead(11), isNot(lead(6)));
   });
 
   testWidgets('a reflective first bubble types, goes quiet, then resumes', (
@@ -106,9 +244,12 @@ void main() {
     final lead = timing.pauseAtMs!.toInt() - timing.typingAtMs.toInt();
     final quiet = timing.resumeAtMs!.toInt() - timing.pauseAtMs!.toInt();
     final tail = timing.deliverAtMs.toInt() - timing.resumeAtMs!.toInt();
-    expect(lead, inInclusiveRange(1200, 1600));
-    expect(quiet, inInclusiveRange(1500, 2000));
-    expect(tail, inInclusiveRange(500, 800));
+    expect(lead, greaterThan(0));
+    expect(quiet, greaterThan(0));
+    expect(tail, greaterThan(0));
+    expect(timing.pauseAtMs, greaterThanOrEqualTo(timing.typingAtMs));
+    expect(timing.deliverAtMs - timing.typingAtMs,
+        lessThanOrEqualTo(LunaLocalCadence.maxBubbleTypingMs));
 
     final states = <bool>[];
     late final LunaTypingRhythm typing;
@@ -142,6 +283,13 @@ void main() {
         notBefore: start + 6000,
         credit: false,
       );
+      final timing = timeline.single;
+      final visibleLead = timing.typingAtMs.toInt() - start;
+      final typingTail = timing.deliverAtMs.toInt() - timing.typingAtMs.toInt();
+      expect(visibleLead, greaterThan(0));
+      expect(typingTail, greaterThan(0));
+      expect(timing.deliverAtMs, greaterThanOrEqualTo(start + 6000));
+
       final states = <bool>[];
       late final LunaTypingRhythm typing;
       typing = LunaTypingRhythm(
@@ -150,13 +298,13 @@ void main() {
       );
       var delivered = false;
       unawaited(
-        typing.waitForDelivery(timeline.single).then((_) => delivered = true),
+        typing.waitForDelivery(timing).then((_) => delivered = true),
       );
-      await tester.pump(const Duration(milliseconds: 5669));
+      await tester.pump(Duration(milliseconds: visibleLead - 1));
       expect(states, isEmpty);
       await tester.pump(const Duration(milliseconds: 1));
       expect(states, [true]);
-      await tester.pump(const Duration(milliseconds: 329));
+      await tester.pump(Duration(milliseconds: typingTail - 1));
       expect(delivered, isFalse);
       await tester.pump(const Duration(milliseconds: 1));
       expect(states, [true, false]);

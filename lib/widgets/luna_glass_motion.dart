@@ -6,6 +6,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import 'package:foryou/theme/luna_responsive.dart';
 import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/liquid_glass_surface.dart';
 import 'package:foryou/widgets/luna_cute_controls.dart';
@@ -269,7 +270,15 @@ class _LunaGlassPopupRoute<T> extends PopupRoute<T> {
       type: MaterialType.transparency,
       child: anchor == null
           ? SafeArea(
-              child: Align(alignment: alignment, child: child),
+              child: Align(
+                alignment: alignment,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: LunaResponsive.popupMaxWidth,
+                  ),
+                  child: child,
+                ),
+              ),
             )
           : CustomSingleChildLayout(
               delegate: _AboveGlassAnchor(

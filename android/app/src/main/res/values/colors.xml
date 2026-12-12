@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="pure_black">#000000</color>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- ForYou paper canvas, shared by the splash screen and adaptive icon. -->
+    <color name="foryou_paper">#EEEBDE</color>
+    <color name="ic_launcher_background">#EEEBDE</color>
 </resources>

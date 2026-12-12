@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:foryou/services/luna_sticker_library.dart';
+import 'package:foryou/theme/luna_responsive.dart';
 import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/liquid_glass_surface.dart';
 import 'package:foryou/widgets/luna_cute_controls.dart';
@@ -91,10 +92,25 @@ class _LunaStickerLibraryScreenState extends State<LunaStickerLibraryScreen> {
               final items = _library.items;
               final accent = Theme.of(context).colorScheme.primary;
               final ink = LunaBackdropStyle.glassForegroundOf(context);
-              return Column(
-                children: [
+              // On tablets the grid column is bounded and centered so sticker
+              // cells stay close to their phone size.
+              return Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth:
+                        LunaResponsive.contentMaxWidth(context) +
+                        LunaResponsive.gutter(context) * 2,
+                  ),
+                  child: Column(
+                    children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                    padding: EdgeInsets.fromLTRB(
+                      LunaResponsive.gutter(context),
+                      10,
+                      LunaResponsive.gutter(context),
+                      4,
+                    ),
                     child: LunaGlassPageHeader(
                       title:
                           '$_title (${items.length}/${LunaStickerLibrary.limit})',
@@ -197,6 +213,8 @@ class _LunaStickerLibraryScreenState extends State<LunaStickerLibraryScreen> {
                           ),
                   ),
                 ],
+                  ),
+                ),
               );
             },
           ),

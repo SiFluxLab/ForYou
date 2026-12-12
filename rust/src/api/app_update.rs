@@ -1,4 +1,4 @@
-//! Public Luna release discovery and resumable, integrity-checked APK transfer.
+//! Public ForYou release discovery and resumable, integrity-checked APK transfer.
 use ring::digest::{Context, Digest, SHA256};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
@@ -10,8 +10,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::api::provider_config::{block_on_http, read_bounded_bytes};
 
-const REPO: &str = "https://github.com/younai666/luna";
-const API: &str = "https://api.github.com/repos/younai666/luna/releases?per_page=30";
+const REPO: &str = "https://github.com/SiFluxLab/ForYou";
+const API: &str = "https://api.github.com/repos/SiFluxLab/ForYou/releases?per_page=30";
 const MAX_METADATA: u64 = 1024 * 1024;
 const MAX_CHECKSUMS: u64 = 8192;
 const AUTO_FRESHNESS: u64 = 15 * 60;
@@ -105,7 +105,7 @@ fn version_number(value: &str) -> Option<u32> {
 }
 
 fn allowed_name(version: &str, name: &str) -> bool {
-    let Some(rest) = name.strip_prefix("Luna-") else {
+    let Some(rest) = name.strip_prefix("ForYou-") else {
         return false;
     };
     let Some(rest) = rest.strip_prefix(version) else {
@@ -150,7 +150,7 @@ fn select_release(
                 .iter()
                 .filter(|abi| ABIS.contains(&abi.as_str()))
                 .find_map(|abi| {
-                    let expected = format!("Luna-{version}-{abi}.apk");
+                    let expected = format!("ForYou-{version}-{abi}.apk");
                     let apk = release.assets.iter().find(|asset| asset.name == expected)?;
                     has_matching_asset = true;
                     if !apk.uploaded() || !(1..=MAX_APK).contains(&apk.size) {
@@ -198,7 +198,7 @@ fn select_release(
 
 fn github_client() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
-        .user_agent("Luna-Android-Updater")
+        .user_agent("ForYou-Android-Updater")
         .redirect(reqwest::redirect::Policy::none())
 }
 
@@ -534,7 +534,7 @@ fn discover_latest_via_web(
     })?;
     let mut matched = None;
     for abi in abis.iter().filter(|abi| ABIS.contains(&abi.as_str())) {
-        let apk_name = format!("Luna-{version}-{abi}.apk");
+        let apk_name = format!("ForYou-{version}-{abi}.apk");
         if let Some(digest) = parse_checksum_entry(&text, &apk_name) {
             matched = Some((apk_name, digest));
             break;
@@ -693,7 +693,7 @@ fn download(
         let filename = entry.file_name();
         if filename.to_str().is_some_and(|name| {
             name == "update.apk"
-                || (name.starts_with("Luna-")
+                || (name.starts_with("ForYou-")
                     && (name.ends_with(".apk") || name.ends_with(".apk.part")))
         }) {
             fs::remove_file(path).map_err(|_| Storage)?;
@@ -928,10 +928,10 @@ mod tests {
     #[test]
     fn selects_newest_installable_release_including_beta() {
         let releases = serde_json::from_str(r#"[
-          {"tag_name":"v2.0.0","draft":true,"body":null,"assets":[{"name":"Luna-2.0.0-x86_64.apk","size":100}]},
-          {"tag_name":"v1.0.0","draft":false,"body":null,"assets":[{"name":"Luna-1.0.0-arm64-v8a.apk","size":100}]},
-          {"tag_name":"v1.0.0-beta.2","draft":false,"body":null,"assets":[{"name":"Luna-1.0.0-beta.2-x86_64.apk","size":100}]},
-          {"tag_name":"v1.0.0-beta.11","draft":false,"body":"New","assets":[{"name":"Luna-1.0.0-beta.11-x86_64.apk","size":101},{"name":"SHA256SUMS.txt","size":64}]}
+          {"tag_name":"v2.0.0","draft":true,"body":null,"assets":[{"name":"ForYou-2.0.0-x86_64.apk","size":100}]},
+          {"tag_name":"v1.0.0","draft":false,"body":null,"assets":[{"name":"ForYou-1.0.0-arm64-v8a.apk","size":100}]},
+          {"tag_name":"v1.0.0-beta.2","draft":false,"body":null,"assets":[{"name":"ForYou-1.0.0-beta.2-x86_64.apk","size":100}]},
+          {"tag_name":"v1.0.0-beta.11","draft":false,"body":"New","assets":[{"name":"ForYou-1.0.0-beta.11-x86_64.apk","size":101},{"name":"SHA256SUMS.txt","size":64}]}
         ]"#).unwrap();
         let release = select_release(
             releases,
@@ -943,23 +943,23 @@ mod tests {
         assert_eq!(release.version, "1.0.0-beta.11");
         assert_eq!(release.digest, "SHA256SUMS.txt");
         assert!(Version::parse("1.0.0") > Version::parse("1.0.0-rc.7"));
-        assert!(!allowed_name("1.0.0", "../Luna-1.0.0-x86_64.apk"));
+        assert!(!allowed_name("1.0.0", "../ForYou-1.0.0-x86_64.apk"));
     }
 
     #[test]
     fn selects_first_compatible_abi_with_integrity_metadata() {
         let digest = format!("sha256:{HELLO_SHA256}");
         let assets = serde_json::json!([{
-            "name": "Luna-1.0.0-x86_64.apk",
+            "name": "ForYou-1.0.0-x86_64.apk",
             "size": 5,
             "state": "starter",
             "digest": digest
         }, {
-            "name": "Luna-1.0.0-arm64-v8a.apk",
+            "name": "ForYou-1.0.0-arm64-v8a.apk",
             "size": 5,
             "state": "uploaded"
         }, {
-            "name": "Luna-1.0.0-armeabi-v7a.apk",
+            "name": "ForYou-1.0.0-armeabi-v7a.apk",
             "size": 5,
             "state": "uploaded",
             "digest": digest
@@ -984,7 +984,7 @@ mod tests {
         let fallback = select(&["x86_64", "arm64-v8a", "armeabi-v7a"])
             .unwrap()
             .unwrap();
-        assert_eq!(fallback.apk_name, "Luna-1.0.0-armeabi-v7a.apk");
+        assert_eq!(fallback.apk_name, "ForYou-1.0.0-armeabi-v7a.apk");
         assert_eq!(fallback.digest, HELLO_SHA256);
     }
 
@@ -1217,8 +1217,8 @@ mod tests {
     fn rejects_untrusted_asset_entry_url_before_connecting() {
         let http = client().unwrap();
         for bad in [
-            "https://untrusted.invalid/Luna-1.0.0-arm64-v8a.apk",
-            "http://example.com/Luna-1.0.0-arm64-v8a.apk",
+            "https://untrusted.invalid/ForYou-1.0.0-arm64-v8a.apk",
+            "http://example.com/ForYou-1.0.0-arm64-v8a.apk",
         ] {
             assert!(matches!(probe_asset_size(http, bad), Err(LunaDownloadStatus::Integrity)));
             assert!(matches!(request_asset(http, bad, 0), Err(LunaDownloadStatus::Integrity)));
@@ -1230,13 +1230,13 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let api_url = format!("http://{addr}/api/releases");
-        let repo_base = format!("http://{addr}/younai666/luna");
+        let repo_base = format!("http://{addr}/SiFluxLab/ForYou");
         let path = std::env::temp_dir().join(format!(
             "luna-update-fallback-{}-{}.json",
             std::process::id(),
             addr.port()
         ));
-        let checksum_body = format!("{HELLO_SHA256}  Luna-1.0.1-beta.5-arm64-v8a.apk\n");
+        let checksum_body = format!("{HELLO_SHA256}  ForYou-1.0.1-beta.5-arm64-v8a.apk\n");
         let server = thread::spawn(move || {
             for _ in 0..5 {
                 let (mut conn, _) = listener.accept().unwrap();
@@ -1256,14 +1256,14 @@ mod tests {
                         "X-RateLimit-Reset: 20000\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                     )
                     .to_owned()
-                } else if req_line.starts_with("HEAD /younai666/luna/releases/latest ") {
+                } else if req_line.starts_with("HEAD /SiFluxLab/ForYou/releases/latest ") {
                     concat!(
-                        "HTTP/1.1 302 Found\r\nLocation: /younai666/luna/releases/tag/v1.0.1-beta.5\r\n",
+                        "HTTP/1.1 302 Found\r\nLocation: /SiFluxLab/ForYou/releases/tag/v1.0.1-beta.5\r\n",
                         "Content-Length: 0\r\nConnection: close\r\n\r\n"
                     )
                     .to_owned()
                 } else if req_line.starts_with(
-                    "GET /younai666/luna/releases/download/v1.0.1-beta.5/SHA256SUMS.txt ",
+                    "GET /SiFluxLab/ForYou/releases/download/v1.0.1-beta.5/SHA256SUMS.txt ",
                 ) {
                     format!(
                         "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -1271,7 +1271,7 @@ mod tests {
                         checksum_body
                     )
                 } else if req_line.starts_with(
-                    "HEAD /younai666/luna/releases/download/v1.0.1-beta.5/Luna-1.0.1-beta.5-arm64-v8a.apk ",
+                    "HEAD /SiFluxLab/ForYou/releases/download/v1.0.1-beta.5/ForYou-1.0.1-beta.5-arm64-v8a.apk ",
                 ) {
                     "HTTP/1.1 200 OK\r\nContent-Length: 11275197\r\nConnection: close\r\n\r\n"
                         .to_owned()
@@ -1296,7 +1296,7 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(found.version, "1.0.1-beta.5");
-        assert_eq!(found.apk_name, "Luna-1.0.1-beta.5-arm64-v8a.apk");
+        assert_eq!(found.apk_name, "ForYou-1.0.1-beta.5-arm64-v8a.apk");
         assert_eq!(found.size, 11_275_197);
         assert_eq!(found.digest, HELLO_SHA256);
 
@@ -1322,7 +1322,7 @@ mod tests {
     fn web_fallback_rejects_untrusted_redirect_host() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        let repo_base = format!("http://{addr}/younai666/luna");
+        let repo_base = format!("http://{addr}/SiFluxLab/ForYou");
         let server = thread::spawn(move || {
             let (mut conn, _) = listener.accept().unwrap();
             let mut reader = BufReader::new(&conn);
@@ -1332,7 +1332,7 @@ mod tests {
             }
             conn.write_all(
                 concat!(
-                    "HTTP/1.1 302 Found\r\nLocation: https://evil.invalid/younai666/luna/releases/tag/v9.9.9\r\n",
+                    "HTTP/1.1 302 Found\r\nLocation: https://evil.invalid/SiFluxLab/ForYou/releases/tag/v9.9.9\r\n",
                     "Content-Length: 0\r\nConnection: close\r\n\r\n"
                 )
                 .as_bytes(),
