@@ -11,6 +11,7 @@ import 'package:foryou/src/rust/api/provider_config.dart';
 import 'package:foryou/theme/foryou_role_art.dart';
 import 'package:foryou/theme/luna_responsive.dart';
 import 'package:foryou/theme/luna_theme.dart';
+import 'package:foryou/widgets/foryou_weather_scene.dart';
 import 'package:foryou/widgets/liquid_glass_surface.dart';
 import 'package:foryou/widgets/luna_cover_file_image.dart';
 import 'package:foryou/widgets/luna_glass_motion.dart';
@@ -338,6 +339,31 @@ class LunaPageBackdrop extends StatelessWidget {
                           light: !hasImage && LunaColors.isLight(baseColor),
                           wallpaper: hasImage,
                         ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (roleSceneId case final id? when !hasImage)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: MediaQuery.sizeOf(context).height * .40,
+                  child: ClipRect(
+                    child: ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (bounds) => const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.white, Colors.transparent],
+                        stops: [.20, 1],
+                      ).createShader(bounds),
+                      child: ForYouWeatherScene(
+                        from: ForYouWeatherKind
+                            .values[ForYouRoleArt.paletteIndex(id)],
+                        chat: true,
+                        // Only the header moves; the reading surface stays still.
+                        intensity: .32,
                       ),
                     ),
                   ),

@@ -117,6 +117,7 @@ class LunaChatListScreen extends StatefulWidget {
     required this.conversationPreview,
     required this.draftPreviewFor,
     this.dataReady = true,
+    this.weatherVisible = true,
     this.isTypingFor,
     this.lastDeliveredReply,
     required this.onOpenRole,
@@ -139,6 +140,7 @@ class LunaChatListScreen extends StatefulWidget {
   /// False while the first chat catalog is still loading, so the empty guide
   /// never mistakes a not-yet-loaded list for an empty library.
   final bool dataReady;
+  final bool weatherVisible;
 
   final bool Function(String cardId)? isTypingFor;
   final ({LunaChatMessage message, int atMs})? Function(String conversationId)?
@@ -522,13 +524,13 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
               : canvas == null
               ? LunaBackdropStyle.glassForegroundOf(context)
               : LunaBackdropStyle.pageForegroundOf(context);
-          final paper = LunaPaperStyle.of(context);
           final safe = MediaQuery.paddingOf(context);
           final bottomInset = LunaFloatingNavigationDock.insetOf(context);
           final wordmarkHeight = LunaDesign.pageTitle.fontSize!;
 
           return ForYouRoleDeck(
             hasWallpaper: canvas == null,
+            weatherVisible: widget.weatherVisible,
             accent: Color(LunaRustBridge.appearanceConfig.value.accentColor),
             dark: canvas == null
                 ? Theme.of(context).brightness == Brightness.dark
@@ -554,7 +556,6 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
             builder: (context, backdrop, deck) => LayoutBuilder(
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
-                final height = constraints.maxHeight;
                 final centerInset = math.max(
                   0.0,
                   (width -
@@ -578,9 +579,25 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
-                              child: LunaGlyph.wordmark(
-                                height: wordmarkHeight,
-                                color: pageInk,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Image.asset(
+                                    'assets/icon/foryou_mark.png',
+                                    key: const Key(
+                                      'foryou_transparent_home_mark',
+                                    ),
+                                    width: 31,
+                                    height: 26,
+                                    fit: BoxFit.contain,
+                                    excludeFromSemantics: true,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  LunaGlyph.wordmark(
+                                    height: wordmarkHeight,
+                                    color: pageInk,
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -618,41 +635,10 @@ class _LunaChatListScreenState extends State<LunaChatListScreen> {
                     ),
                   ],
                 );
-                final footer = DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(28),
-                    ),
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        paper.fill.withValues(alpha: .91),
-                        paper.fill.withValues(alpha: .78),
-                      ],
-                    ),
-                    border: Border(top: BorderSide(color: paper.border)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: paper.shadow,
-                        offset: const Offset(0, -3),
-                        blurRadius: 18,
-                      ),
-                    ],
-                  ),
-                );
                 return Stack(
                   fit: StackFit.expand,
                   children: [
                     IgnorePointer(child: backdrop),
-                    if (hasDeck && !showEmptyGuide)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        height: math.min(bottomInset - 7, height * .31),
-                        child: IgnorePointer(child: footer),
-                      ),
                     Padding(
                       padding: EdgeInsets.fromLTRB(
                         left,

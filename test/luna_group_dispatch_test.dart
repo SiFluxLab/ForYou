@@ -27,6 +27,7 @@ import 'package:foryou/src/rust/api/reply_delivery.dart';
 import 'package:foryou/src/rust/api/provider_config.dart';
 import 'package:foryou/src/rust/frb_generated.dart';
 import 'package:foryou/theme/luna_theme.dart';
+import 'package:foryou/widgets/foryou_ticket_material.dart';
 import 'package:foryou/widgets/liquid_glass_input_bar.dart';
 import 'package:foryou/widgets/luna_chat_feed.dart';
 import 'package:foryou/widgets/luna_cover_file_image.dart';
@@ -893,18 +894,21 @@ void main() {
         ),
       );
       final span = tester.widget<Text>(row).textSpan! as TextSpan;
-      // The default role uses apricot paper. The contrast target is the
-      // darkest light-paper stop, or the brightest dark-paper stop plus gloss.
-      final ticketFill = LunaColors.isLight(canvas)
-          ? Color.lerp(const Color(0xFFF9E7D2), const Color(0xFFE6BDA1), .42)!
-          : Color.alphaBlend(
-              const Color(0x2AFFFFFF),
-              Color.lerp(
-                const Color(0xFF342C36),
-                const Color(0xFF653C35),
-                .38,
-              )!,
-            );
+      // Check the actual paper behind the draft, not the page backdrop.
+      final surfaces = find.descendant(
+        of: front,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint &&
+              widget.painter is ForYouTicketSurfacePainter,
+        ),
+      );
+      final material =
+          (tester.widget<CustomPaint>(surfaces).painter!
+                  as ForYouTicketSurfacePainter)
+              .material;
+      expect(material.usesLightInk, !LunaColors.isLight(canvas));
+      final ticketFill = material.paperContrast;
       expect(
         (span.children!.first as TextSpan).style!.color,
         LunaColors.accentOnFill(accent, ticketFill),

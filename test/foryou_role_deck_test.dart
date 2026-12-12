@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:foryou/theme/foryou_role_art.dart';
 import 'package:foryou/widgets/foryou_role_deck.dart';
+import 'package:foryou/widgets/foryou_weather_scene.dart';
 
 final _ids = [
   ForYouRoleArt.builtInCardId,
@@ -69,16 +70,9 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
-List<Color> _sky(WidgetTester tester) =>
-    ((tester
-                        .widget<DecoratedBox>(
-                          find.byKey(ForYouRoleDeck.backdropKey),
-                        )
-                        .decoration
-                    as BoxDecoration)
-                .gradient
-            as LinearGradient)
-        .colors;
+ForYouWeatherBlend _sky(WidgetTester tester) => tester
+    .widget<ForYouWeatherScene>(find.byKey(ForYouRoleDeck.backdropKey))
+    .resolve!();
 
 Future<void> _drag(
   WidgetTester tester,
@@ -116,14 +110,9 @@ void main() {
     expect(_card(3), findsOneWidget);
     final end = _sky(tester);
     expect(end, isNot(intermediate));
-    final mixed = intermediate.first.r;
-    expect(
-      mixed,
-      inInclusiveRange(
-        start.first.r < end.first.r ? start.first.r : end.first.r,
-        start.first.r > end.first.r ? start.first.r : end.first.r,
-      ),
-    );
+    expect(intermediate.from, ForYouWeatherKind.nightLetter);
+    expect(intermediate.to, ForYouWeatherKind.study);
+    expect(intermediate.progress, allOf(greaterThan(0), lessThan(1)));
     await _drag(tester, -275, kind: PointerDeviceKind.mouse);
     expect(_card(0), findsOneWidget);
     expect(_sky(tester), start);
@@ -146,7 +135,8 @@ void main() {
       reduced: true,
     );
     expect(_card(2), findsOneWidget);
-    expect(_sky(tester), settled);
+    expect(_sky(tester).from, settled.from);
+    expect(_sky(tester).progress, 0);
     await tester.tap(_next);
     await tester.pump();
     expect(_card(1), findsOneWidget);

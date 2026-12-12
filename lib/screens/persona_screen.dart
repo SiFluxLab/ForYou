@@ -7,6 +7,7 @@ import 'package:foryou/services/luna_chat_storage.dart';
 import 'package:foryou/services/luna_photo_picker.dart';
 import 'package:foryou/services/luna_rust_bridge.dart';
 import 'package:foryou/src/rust/api/provider_config.dart';
+import 'package:foryou/theme/foryou_role_art.dart';
 import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/liquid_glass_surface.dart';
 import 'package:foryou/widgets/luna_character_avatar.dart';
@@ -144,18 +145,82 @@ class _PersonaScreenState extends State<PersonaScreen> {
     _marksController.text = card.marks;
   }
 
-  Future<void> _pickAvatar() async {
+  Future<void> _showPortraits() async {
+    if (_isPickingAvatar || _isSaving) return;
+    final selection = await showLunaGlassPopup<String>(
+      context,
+      builder: (context) => Padding(
+        padding: const EdgeInsets.all(LunaDesign.pageInset),
+        child: LunaPaperCard(
+          padding: const EdgeInsets.all(LunaDesign.pageInset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('选择内置肖像', style: LunaDesign.sectionTitle),
+              const SizedBox(height: LunaDesign.sectionGap),
+              Wrap(
+                spacing: LunaDesign.itemGap,
+                runSpacing: LunaDesign.itemGap,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final (index, asset) in ForYouRoleArt.portraits.indexed)
+                    Semantics(
+                      button: true,
+                      label: '内置肖像 ${index + 1}',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => Navigator.pop(context, asset),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Image.asset(
+                            asset,
+                            width: 84,
+                            height: 84,
+                            excludeFromSemantics: true,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: LunaDesign.itemGap),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('取消'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (selection != null && mounted) await _pickAvatar(asset: selection);
+  }
+
+  Future<void> _pickAvatar({String? asset}) async {
     if (_isPickingAvatar || _isSaving) return;
     HapticFeedback.selectionClick();
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _isPickingAvatar = true);
     try {
-      final picked = await LunaPhotoPicker.pickPhoto();
-      if (picked == null || !mounted) return;
-      final persisted = await LunaChatStorage.persistCharacterAvatar(
-        cardId: _editingCardId,
-        sourcePath: picked.path,
-      );
+      final String persisted;
+      if (asset != null) {
+        final bytes = await rootBundle.load(asset);
+        if (!mounted) return;
+        persisted = await LunaChatStorage.persistBundledAvatar(
+          cardId: _editingCardId,
+          webp: bytes.buffer.asUint8List(
+            bytes.offsetInBytes,
+            bytes.lengthInBytes,
+          ),
+        );
+      } else {
+        final picked = await LunaPhotoPicker.pickPhoto();
+        if (picked == null || !mounted) return;
+        persisted = await LunaChatStorage.persistCharacterAvatar(
+          cardId: _editingCardId,
+          sourcePath: picked.path,
+        );
+      }
       if (!mounted) {
         if (persisted != _savedAvatarPath) {
           unawaited(LunaChatStorage.deleteCharacterAvatar(persisted));
@@ -337,67 +402,78 @@ class _PersonaScreenState extends State<PersonaScreen> {
           frostStrength: 0.38,
           rimAngleRad: -0.22,
           padding: const EdgeInsets.fromLTRB(18.0, 14.0, 14.0, 14.0),
-          child: Row(
-            children: <Widget>[
-              GestureDetector(
-                onTap: _pickAvatar,
-                child: LunaCharacterAvatar(
-                  cardId: _editingCardId,
-                  displayName: liveName,
-                  avatarPath: _avatarPath,
-                  size: 56.0,
-                ),
+          child: Column(
+            children: [
+              Row(
+                children: <Widget>[
+                  GestureDetector(
+                    onTap: _pickAvatar,
+                    child: LunaCharacterAvatar(
+                      cardId: _editingCardId,
+                      displayName: liveName,
+                      avatarPath: _avatarPath,
+                      size: 56.0,
+                    ),
+                  ),
+                  const SizedBox(width: 14.0),
+                  Expanded(
+                    child: Text(
+                      liveName,
+                      key: PersonaScreen.avatarTitleKey,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: foreground,
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8.0),
+                  if (_avatarPath.isNotEmpty) ...[
+                    TextButton(
+                      key: PersonaScreen.avatarClearKey,
+                      style: TextButton.styleFrom(
+                        foregroundColor: foreground.withAlpha(0xB8),
+                        minimumSize: const Size(44, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: _isPickingAvatar ? null : _clearAvatar,
+                      child: const Text('清除', style: TextStyle(fontSize: 13.5)),
+                    ),
+                    const SizedBox(width: 2.0),
+                  ],
+                  TextButton.icon(
+                    key: PersonaScreen.avatarPickKey,
+                    style: TextButton.styleFrom(
+                      foregroundColor: foreground,
+                      backgroundColor: foreground.withValues(alpha: 0.11),
+                      minimumSize: const Size(0, 36),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      shape: const StadiumBorder(),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: _isPickingAvatar ? null : _pickAvatar,
+                    icon: LunaGlyph.camera(size: 15.5, color: foreground),
+                    label: Text(
+                      _avatarPath.isEmpty ? '设置' : '更换',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 14.0),
-              Expanded(
-                child: Text(
-                  liveName,
-                  key: PersonaScreen.avatarTitleKey,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8.0),
-              if (_avatarPath.isNotEmpty) ...[
-                TextButton(
-                  key: PersonaScreen.avatarClearKey,
-                  style: TextButton.styleFrom(
-                    foregroundColor: foreground.withAlpha(0xB8),
-                    minimumSize: const Size(44, 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  onPressed: _isPickingAvatar ? null : _clearAvatar,
-                  child: const Text('清除', style: TextStyle(fontSize: 13.5)),
-                ),
-                const SizedBox(width: 2.0),
-              ],
-              TextButton.icon(
-                key: PersonaScreen.avatarPickKey,
-                style: TextButton.styleFrom(
-                  foregroundColor: foreground,
-                  backgroundColor: foreground.withValues(alpha: 0.11),
-                  minimumSize: const Size(0, 36),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  shape: const StadiumBorder(),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                onPressed: _isPickingAvatar ? null : _pickAvatar,
-                icon: LunaGlyph.camera(size: 15.5, color: foreground),
-                label: Text(
-                  _avatarPath.isEmpty ? '设置' : '更换',
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                  ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: _isPickingAvatar ? null : _showPortraits,
+                  child: const Text('内置肖像'),
                 ),
               ),
             ],

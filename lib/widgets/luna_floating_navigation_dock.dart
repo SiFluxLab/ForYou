@@ -37,12 +37,14 @@ class LunaFloatingNavigationDock extends StatefulWidget {
     required this.selectedIndex,
     required this.accentColor,
     required this.onSelected,
+    this.samplesBackdrop = true,
   });
 
   final List<LunaDockDestination> destinations;
   final int selectedIndex;
   final Color accentColor;
   final ValueChanged<int> onSelected;
+  final bool samplesBackdrop;
 
   static const Key dockKey = Key('luna_floating_navigation_dock');
   static const double barHeight = 64.0;
@@ -114,11 +116,7 @@ class _LunaFloatingNavigationDockState extends State<LunaFloatingNavigationDock>
   late final LunaSpringValue _lift = LunaSpringValue(this, 0.0);
   late final LunaSpringValue _swell = LunaSpringValue(this, 0.0);
   late final LunaSpringValue _stretch = LunaSpringValue(this, 0.0);
-  late final LunaSpringValue _jelly = LunaSpringValue(
-    this,
-    0.0,
-    rest: 3e-3,
-  );
+  late final LunaSpringValue _jelly = LunaSpringValue(this, 0.0, rest: 3e-3);
   final ValueNotifier<Offset?> _touchLocal = ValueNotifier<Offset?>(null);
 
   late final Listenable _barMotion = Listenable.merge(<Listenable>[
@@ -224,8 +222,7 @@ class _LunaFloatingNavigationDockState extends State<LunaFloatingNavigationDock>
 
   double _positionAt(Offset localPosition) {
     final double cellW = _cellWidth(_barInnerWidth);
-    final double dx =
-        localPosition.dx - LunaFloatingNavigationDock._barPadding;
+    final double dx = localPosition.dx - LunaFloatingNavigationDock._barPadding;
     final double raw = dx / cellW - 0.5;
     if (raw < 0.0) {
       return _rubberBand(raw, LunaFloatingNavigationDock._overdrag);
@@ -240,7 +237,9 @@ class _LunaFloatingNavigationDockState extends State<LunaFloatingNavigationDock>
   int _indexAt(double position) => position.round().clamp(0, _lastIndex);
 
   void _handlePointerDown(PointerDownEvent event) {
-    if (_pointer != null || event.buttons & kPrimaryButton == 0 || _count == 0) {
+    if (_pointer != null ||
+        event.buttons & kPrimaryButton == 0 ||
+        _count == 0) {
       return;
     }
     _pointer = event.pointer;
@@ -353,6 +352,42 @@ class _LunaFloatingNavigationDockState extends State<LunaFloatingNavigationDock>
     );
   }
 
+  Widget _dockSurface({
+    required bool isLight,
+    required double dpr,
+    required Widget child,
+  }) {
+    if (widget.samplesBackdrop) {
+      return LiquidGlassBackdrop(
+        shader: glassShader,
+        dpr: dpr,
+        geometryBuilder: _resolveBarGeometry,
+        repaint: _glassMotion,
+        child: child,
+      );
+    }
+    // The acrylic capsule composites over live weather without resampling it.
+    return DecoratedBox(
+      key: const Key('foryou_weather_dock_surface'),
+      decoration: ShapeDecoration(
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: isLight ? const Color(0xBFFFFFFF) : const Color(0x55FFFFFF),
+            width: .9,
+          ),
+        ),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: isLight
+              ? const [Color(0xF5FFF9EE), Color(0xEAECE3D6)]
+              : const [Color(0xED302B36), Color(0xE21C1921)],
+        ),
+      ),
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final double dpr = MediaQuery.devicePixelRatioOf(context);
@@ -414,9 +449,11 @@ class _LunaFloatingNavigationDockState extends State<LunaFloatingNavigationDock>
                               LunaFloatingNavigationDock._pullStretch);
                   return Transform(
                     alignment: Alignment.center,
-                    transform:
-                        Matrix4.diagonal3Values(stretchScaleX, scaleBase, 1.0)
-                          ..setTranslationRaw(stretch, 0.0, 0.0),
+                    transform: Matrix4.diagonal3Values(
+                      stretchScaleX,
+                      scaleBase,
+                      1.0,
+                    )..setTranslationRaw(stretch, 0.0, 0.0),
                     child: child,
                   );
                 },
@@ -430,11 +467,9 @@ class _LunaFloatingNavigationDockState extends State<LunaFloatingNavigationDock>
                   ),
                   child: ClipPath(
                     clipper: const ShapeBorderClipper(shape: StadiumBorder()),
-                    child: LiquidGlassBackdrop(
-                      shader: glassShader,
+                    child: _dockSurface(
+                      isLight: isLight,
                       dpr: dpr,
-                      geometryBuilder: _resolveBarGeometry,
-                      repaint: _glassMotion,
                       child: Listener(
                         behavior: HitTestBehavior.opaque,
                         onPointerDown: _handlePointerDown,
@@ -478,8 +513,7 @@ class _LunaFloatingNavigationDockState extends State<LunaFloatingNavigationDock>
                                       )
                                         Expanded(
                                           child: _DockDestinationItem(
-                                            destination:
-                                                widget.destinations[i],
+                                            destination: widget.destinations[i],
                                             index: i,
                                             selected: i == _selectedIndex,
                                             lens: _lens,
@@ -678,8 +712,9 @@ class _DockDestinationItem extends StatelessWidget {
     final Color idleColor = foreground.withValues(alpha: isLight ? 0.58 : 0.62);
     // Keep high legibility on both light and dark backdrops; use foreground
     // blended subtly with accent when accent alone lacks contrast.
-    final Color activeColor =
-        isLight && LunaColors.isLight(accent) ? foreground : foreground;
+    final Color activeColor = isLight && LunaColors.isLight(accent)
+        ? foreground
+        : foreground;
 
     return Semantics(
       key: destination.key,
@@ -755,7 +790,8 @@ class _RenderDockHitSlop extends RenderProxyBox {
     if (size.contains(position)) {
       return super.hitTest(result, position: position);
     }
-    if (size.isEmpty || !(Offset.zero & size).inflate(slop).contains(position)) {
+    if (size.isEmpty ||
+        !(Offset.zero & size).inflate(slop).contains(position)) {
       return false;
     }
     final double radius = size.shortestSide * 0.5;

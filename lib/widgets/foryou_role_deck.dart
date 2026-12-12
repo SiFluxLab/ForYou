@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 
 import 'package:foryou/theme/foryou_role_art.dart';
 import 'package:foryou/theme/luna_theme.dart';
+import 'package:foryou/widgets/foryou_ticket_material.dart';
+import 'package:foryou/widgets/foryou_weather_scene.dart';
 import 'package:foryou/widgets/luna_icons.dart';
 
 @immutable
@@ -63,6 +65,7 @@ class ForYouRoleDeck extends StatefulWidget {
     required this.tickets,
     required this.builder,
     this.hasWallpaper = false,
+    this.weatherVisible = true,
     this.dark = false,
     this.accent = LunaColors.sakuraPink,
   });
@@ -75,6 +78,7 @@ class ForYouRoleDeck extends StatefulWidget {
   final List<ForYouRoleTicket> tickets;
   final Widget Function(BuildContext, Widget backdrop, Widget deck) builder;
   final bool hasWallpaper;
+  final bool weatherVisible;
   final bool dark;
   final Color accent;
 
@@ -213,50 +217,34 @@ class _ForYouRoleDeckState extends State<ForYouRoleDeck> {
     final reduced = MediaQuery.disableAnimationsOf(context);
     return widget.builder(
       context,
-      AnimatedBuilder(
-        animation: _pager,
-        builder: (context, _) {
-          if (_count == 0) return const SizedBox.shrink();
-          final page = reduced ? _page.roundToDouble() : _page;
-          final first = _palette(widget.tickets[_index(page.floor())]);
-          final next = _palette(widget.tickets[_index(page.floor() + 1)]);
-          final t = page - page.floor();
-          final top = Color.lerp(first.sky, next.sky, t)!;
-          final horizon = Color.lerp(first.horizon, next.horizon, t)!;
-          final alpha = widget.hasWallpaper ? .78 : .97;
-          return RepaintBoundary(
-            child: DecoratedBox(
+      _count == 0
+          ? const SizedBox.shrink()
+          : ForYouWeatherScene(
               key: ForYouRoleDeck.backdropKey,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0, .54, 1],
-                  colors: [
-                    top.withValues(alpha: alpha),
-                    Color.lerp(top, horizon, .77)!.withValues(alpha: alpha),
-                    horizon.withValues(alpha: alpha * .88),
-                  ],
-                ),
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0, -.13),
-                    radius: .92,
-                    colors: [
-                      horizon.withValues(
-                        alpha: widget.hasWallpaper ? .05 : .24,
-                      ),
-                      top.withValues(alpha: 0),
-                    ],
-                  ),
-                ),
-              ),
+              page: _pager,
+              visible: widget.weatherVisible,
+              intensity: widget.hasWallpaper ? .52 : 1,
+              resolve: () {
+                final page = reduced ? _page.roundToDouble() : _page;
+                if (_count == 0 || !page.isFinite) {
+                  return (
+                    from: ForYouWeatherKind.study,
+                    to: ForYouWeatherKind.study,
+                    progress: 0.0,
+                  );
+                }
+                final previous = page.floor();
+                return (
+                  from: ForYouWeatherKind
+                      .values[_paletteSlot(widget.tickets[_index(previous)])],
+                  to:
+                      ForYouWeatherKind.values[_paletteSlot(
+                        widget.tickets[_index(previous + 1)],
+                      )],
+                  progress: page - previous,
+                );
+              },
             ),
-          );
-        },
-      ),
       _count == 0
           ? const SizedBox.shrink()
           : LayoutBuilder(
@@ -380,6 +368,12 @@ class _ForYouRoleDeckState extends State<ForYouRoleDeck> {
                         _placeTicket(
                           index: slot + _slotOrigin,
                           distance: slot - page,
+                          rim: !reduced && slot == front
+                              ? ForYouTicketMaterial.forPalette(
+                                  _paletteSlot(ticket),
+                                  dark: widget.dark,
+                                )
+                              : null,
                           height: pileExtent,
                           topInset: pileTop,
                           width: size.width,
@@ -487,6 +481,7 @@ class _ForYouRoleDeckState extends State<ForYouRoleDeck> {
   Widget _placeTicket({
     required int index,
     required double distance,
+    required ForYouTicketMaterial? rim,
     required double height,
     required double topInset,
     required double width,
@@ -500,10 +495,11 @@ class _ForYouRoleDeckState extends State<ForYouRoleDeck> {
     final shift =
         spread * math.min(ticketWidth * .41, (width - ticketWidth) * .28);
     final lift = math.min(depth, 2.25) * ticketHeight * .066;
+    final tilt = -spread * .34;
     final matrix = Matrix4.identity()
       ..setEntry(3, 2, .0013)
       ..rotateZ(spread * .28)
-      ..rotateY(-spread * .34)
+      ..rotateY(tilt)
       ..rotateX(depth * .043)
       ..scaleByDouble(1 - depth * .056, 1 - depth * .056, 1, 1);
     return Positioned(
@@ -515,15 +511,32 @@ class _ForYouRoleDeckState extends State<ForYouRoleDeck> {
       child: Transform(
         alignment: const Alignment(0, .76),
         transform: matrix,
-        child: child,
+        child: rim == null
+            ? child
+            : Stack(
+                fit: StackFit.expand,
+                children: [
+                  child,
+                  IgnorePointer(
+                    child: CustomPaint(
+                      painter: ForYouTicketRimPainter(
+                        material: rim,
+                        seam: _TicketFace.isCompact(ticketWidth, ticketHeight)
+                            ? .59
+                            : .62,
+                        tilt: tilt,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
       ),
     );
   }
 
-  _DeckPalette _palette(ForYouRoleTicket ticket) =>
-      _palettes[ForYouRoleArt.paletteIndex(
-        ticket.isGroup ? 'group:${ticket.id}' : ticket.id,
-      )];
+  int _paletteSlot(ForYouRoleTicket ticket) => ForYouRoleArt.paletteIndex(
+    ticket.isGroup ? 'group:${ticket.id}' : ticket.id,
+  );
 }
 
 class _DeckScrollBehavior extends MaterialScrollBehavior {
@@ -560,58 +573,6 @@ class _ReducedMotionPhysics extends ScrollPhysics {
   );
 }
 
-class _DeckPalette {
-  const _DeckPalette(this.sky, this.horizon, this.paper, this.edge);
-  final Color sky;
-  final Color horizon;
-  final Color paper;
-  final Color edge;
-
-  (Color, Color) paperColors(bool dark) => dark
-      ? (
-          Color.lerp(const Color(0xFF342C36), sky, .38)!,
-          Color.lerp(const Color(0xFF24202C), sky, .34)!,
-        )
-      : (
-          Color.lerp(paper, const Color(0xFFFFFCF2), .52)!,
-          Color.lerp(paper, edge, .42)!,
-        );
-
-  // Use the least favorable paper stop for the preview text. The white gloss
-  // only improves dark ink contrast; account for its peak with light ink.
-  Color paperContrast(bool dark) {
-    final (top, bottom) = paperColors(dark);
-    return dark ? Color.alphaBlend(const Color(0x2AFFFFFF), top) : bottom;
-  }
-}
-
-final _palettes = [
-  _DeckPalette(
-    ForYouRoleArt.skies[0],
-    ForYouRoleArt.horizons[0],
-    const Color(0xFFF9E7D2),
-    const Color(0xFFE6BDA1),
-  ),
-  _DeckPalette(
-    ForYouRoleArt.skies[1],
-    ForYouRoleArt.horizons[1],
-    const Color(0xFFE5EEF2),
-    const Color(0xFFB2C7DD),
-  ),
-  _DeckPalette(
-    ForYouRoleArt.skies[2],
-    ForYouRoleArt.horizons[2],
-    const Color(0xFFEBEFDB),
-    const Color(0xFFBBCDAA),
-  ),
-  _DeckPalette(
-    ForYouRoleArt.skies[3],
-    ForYouRoleArt.horizons[3],
-    const Color(0xFFF1E7ED),
-    const Color(0xFFD6BDD4),
-  ),
-];
-
 class _TicketFace extends StatelessWidget {
   const _TicketFace({
     required this.ticket,
@@ -627,20 +588,26 @@ class _TicketFace extends StatelessWidget {
   final bool dark;
   final Color accent;
 
+  static bool isCompact(double width, double height) =>
+      height < 180 || width < 132;
+
   @override
   Widget build(BuildContext context) {
-    final palette =
-        _palettes[ForYouRoleArt.paletteIndex(
-          ticket.isGroup ? 'group:${ticket.id}' : ticket.id,
-        )];
-    final ink = dark ? const Color(0xFFF9F0E5) : const Color(0xFF2D2526);
-    final muted = dark ? const Color(0xFFE3CFC5) : const Color(0xFF665251);
-    final signal = dark ? const Color(0xFFFFAD98) : const Color(0xFF9F3B31);
+    final material = ForYouTicketMaterial.forPalette(
+      ForYouRoleArt.paletteIndex(
+        ticket.isGroup ? 'group:${ticket.id}' : ticket.id,
+      ),
+      dark: dark,
+    );
+    final lightInk = material.usesLightInk;
+    final ink = lightInk ? const Color(0xFFF9F0E5) : const Color(0xFF2D2526);
+    final muted = lightInk ? const Color(0xFFE3CFC5) : const Color(0xFF665251);
+    final signal = lightInk ? const Color(0xFFFFAD98) : const Color(0xFF9F3B31);
     final previewAccent = LunaColors.accentOnFill(
       accent,
-      palette.paperContrast(dark),
+      material.paperContrast,
     );
-    final compact = height < 180 || width < 132;
+    final compact = isCompact(width, height);
     final typeScale = MediaQuery.textScalerOf(context);
     final fontLimit = compact ? 1.18 : 1.50;
     final avatarSize = math.min(math.min(width * .54, height * .32), 107.0);
@@ -648,7 +615,8 @@ class _TicketFace extends StatelessWidget {
     final inset = (width * .093).clamp(6.0, 22.0);
     final bodySize = compact ? 11.0 : 13.5;
     return CustomPaint(
-      painter: _TicketPaper(palette, seam, dark),
+      painter: ForYouTicketSurfacePainter(material: material, seam: seam),
+      isComplex: true,
       child: MediaQuery.withClampedTextScaling(
         maxScaleFactor: fontLimit,
         child: Stack(
@@ -674,7 +642,7 @@ class _TicketFace extends StatelessWidget {
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: palette.sky.withValues(alpha: .21),
+                                color: material.sky.withValues(alpha: .21),
                                 offset: const Offset(0, 4),
                                 blurRadius: 10,
                               ),
@@ -779,113 +747,6 @@ class _TicketFace extends StatelessWidget {
       ),
     );
   }
-}
-
-class _TicketPaper extends CustomPainter {
-  const _TicketPaper(this.palette, this.seam, this.dark);
-  final _DeckPalette palette;
-  final double seam;
-  final bool dark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final r = math.min(24.0, size.shortestSide * .115);
-    final edge = math.min(7.0, r * .43);
-    final y = size.height * seam;
-    final w = size.width;
-    final h = size.height;
-    final outline = Path()
-      ..moveTo(r, 0)
-      ..lineTo(w - r, 0)
-      ..quadraticBezierTo(w, 0, w, r)
-      ..lineTo(w, y - edge)
-      ..cubicTo(
-        w - edge * 1.36,
-        y - edge,
-        w - edge * 1.36,
-        y + edge,
-        w,
-        y + edge,
-      )
-      ..lineTo(w, h - r)
-      ..quadraticBezierTo(w, h, w - r, h)
-      ..lineTo(r, h)
-      ..quadraticBezierTo(0, h, 0, h - r)
-      ..lineTo(0, y + edge)
-      ..cubicTo(edge * 1.36, y + edge, edge * 1.36, y - edge, 0, y - edge)
-      ..lineTo(0, r)
-      ..quadraticBezierTo(0, 0, r, 0)
-      ..close();
-    final (top, bottom) = palette.paperColors(dark);
-    canvas.drawShadow(outline, const Color(0x9F24121B), 6, false);
-    canvas.drawPath(
-      outline,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [top, bottom],
-        ).createShader(rect),
-    );
-    canvas.save();
-    canvas.clipPath(outline);
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: const Alignment(-1, .45),
-          end: const Alignment(1, -.4),
-          colors: const [
-            Color(0x00FFFFFF),
-            Color(0x2AFFFFFF),
-            Color(0x00FFFFFF),
-          ],
-          stops: const [.26, .48, .77],
-        ).createShader(rect),
-    );
-    final grain = Paint()
-      ..strokeWidth = .7
-      ..strokeCap = StrokeCap.round;
-    // Fixed pseudo-random fibres: no texture asset or animation.
-    for (var i = 1; i <= 210; i++) {
-      final dx = ((i * 71 + i * i * 13) % 997) / 997 * w;
-      final dy = ((i * 197 + i * i * 31) % 991) / 991 * h;
-      grain.color = i.isEven
-          ? const Color(0x12FFFFFF)
-          : const Color(0x0F70414A);
-      canvas.drawLine(
-        Offset(dx, dy),
-        Offset(dx + .5 + (i % 6) * .22, dy + .2),
-        grain,
-      );
-    }
-    canvas.restore();
-    canvas.drawPath(
-      outline,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = top.withValues(alpha: .83),
-    );
-    final perforation = Paint()
-      ..strokeWidth = 1
-      ..strokeCap = StrokeCap.round
-      ..color = dark ? const Color(0x73EEE0F3) : const Color(0x637C6260);
-    for (var x = edge + 5; x < w - edge - 5; x += 7) {
-      canvas.drawLine(
-        Offset(x, y),
-        Offset(math.min(w - edge - 5, x + 3.5), y),
-        perforation,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_TicketPaper oldDelegate) =>
-      palette != oldDelegate.palette ||
-      seam != oldDelegate.seam ||
-      dark != oldDelegate.dark;
 }
 
 class _RulerPainter extends CustomPainter {

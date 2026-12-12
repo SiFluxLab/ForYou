@@ -29,7 +29,6 @@ import 'package:foryou/src/rust/api/provider_config.dart';
 import 'package:foryou/theme/luna_appearance.dart';
 import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/liquid_glass_input_bar.dart';
-import 'package:foryou/widgets/liquid_glass_surface.dart';
 import 'package:foryou/widgets/luna_chat_feed.dart';
 import 'package:foryou/widgets/luna_composer_drawer.dart';
 import 'package:foryou/widgets/luna_cover_file_image.dart';
@@ -1078,7 +1077,7 @@ void main() {
   );
 
   testWidgets(
-    'Customize fullscreen screen renders pure-black Liquid Glass IA with varied rim angles, LAN endpoint validation, vault save, and manual model catalog',
+    'Customize fullscreen model settings support LAN endpoints, vault save, and the model catalog',
     (WidgetTester tester) async {
       String? storedKeySet;
       const MethodChannel vaultChannel = MethodChannel('com.foryou.app/vault');
@@ -1158,6 +1157,7 @@ void main() {
         'https://api.anthropic.com/v1',
       );
       final keyIsland = find.byKey(LunaModelKeyIsland.toggleKey);
+      await Scrollable.ensureVisible(tester.element(keyIsland), alignment: .45);
       await tester.tap(keyIsland);
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -1171,17 +1171,30 @@ void main() {
       final firstPool = jsonDecode(storedKeySet!);
       expect(firstPool['keys'], ['sk-ant-api03-testkey9988']);
       expect(firstPool['ids'], hasLength(1));
+      await Scrollable.ensureVisible(
+        tester.element(find.byKey(CustomizeScreen.apiKeyFieldKey)),
+        alignment: .45,
+      );
       await tester.enterText(
         find.byKey(CustomizeScreen.apiKeyFieldKey),
         'sk-test-second7823',
       );
-      await tester.pump();
+      await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(
+        tester.element(find.byKey(LunaModelKeyIsland.saveKey)),
+        alignment: .45,
+      );
       await tester.tap(find.byKey(LunaModelKeyIsland.saveKey));
       await tester.pumpAndSettle();
       expect(find.text('sk-t••••••7823'), findsOneWidget);
       expect(find.text('sk-test-second7823'), findsNothing);
+      await Scrollable.ensureVisible(tester.element(keyIsland), alignment: .45);
       await tester.tap(keyIsland);
       await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(
+        tester.element(find.text('sk-ant-••••••9988')),
+        alignment: .45,
+      );
       await tester.tap(find.text('sk-ant-••••••9988'));
       await tester.pumpAndSettle();
       expect(find.text('sk-ant-••••••9988'), findsOneWidget);
@@ -1198,56 +1211,49 @@ void main() {
         'https://api.anthropic.com/v1',
       );
 
-      _expectWhiteSparkle(tester, CustomizeScreen.primaryModelRowKey);
       final modelRow = find.byKey(CustomizeScreen.primaryModelRowKey);
-      final motion = tester
-          .widget<LunaModelPicker>(find.byType(LunaModelPicker))
-          .motion;
-      await tester.tap(modelRow);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 80));
-      final opening = motion.value;
-      expect(opening, inExclusiveRange(0, 1));
-      await tester.tap(modelRow);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 110));
-      expect(motion.value, lessThan(opening));
+      tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView))
+          .controller!
+          .jumpTo(0);
       await tester.pumpAndSettle();
-      expect(find.byKey(LunaModelPicker.panelKey), findsNothing);
+      _expectWhiteSparkle(tester, CustomizeScreen.primaryModelRowKey);
       await tester.tap(modelRow);
       await tester.pumpAndSettle();
+      expect(find.byKey(LunaModelPicker.panelKey), findsOneWidget);
       expect(find.byKey(LunaModelPicker.fetchKey), findsOneWidget);
-      await tester.tap(find.byKey(CustomizeScreen.textBackButtonKey));
+      expect(find.byKey(LunaModelPicker.addKey), findsOneWidget);
+      await tester.tap(find.byKey(LunaModelPicker.backKey));
       await tester.pumpAndSettle();
       expect(find.byKey(LunaModelPicker.panelKey), findsNothing);
 
-      // Scroll to verify 上下文长度 presets (no 2M), 思考强度 (off..max), automatic 80% 上下文阈值 coupling,
-      // varied rim angles, and action capsules (`获取模型` & `测试连接`).
-      expect(find.text('思考强度'), findsOneWidget);
-      expect(find.text('off'), findsWidgets);
-      expect(find.text('xhigh'), findsOneWidget);
-      expect(find.text('max'), findsOneWidget);
-      await tester.tap(find.text('high'));
-      await tester.pumpAndSettle();
-
+      expect(find.text('获取模型'), findsOneWidget);
+      expect(find.text('测试连接'), findsOneWidget);
+      // Scroll to advanced settings and select an effort from the full list.
       await tester.scrollUntilVisible(
-        find.text('获取模型'),
-        220.0,
+        find.byKey(CustomizeScreen.reasoningEffortKey),
+        180,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(
+        tester.element(find.byKey(CustomizeScreen.reasoningEffortKey)),
+        alignment: .45,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(CustomizeScreen.reasoningEffortKey));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('reasoning_off')), findsOneWidget);
+      expect(find.text('xhigh'), findsOneWidget);
+      expect(find.text('max'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('reasoning_high')));
+      await tester.pumpAndSettle();
+
       expect(find.text('上下文长度'), findsOneWidget);
       expect(find.text('上下文阈值'), findsOneWidget);
       expect(find.text('1M'), findsOneWidget);
       expect(find.text('2M'), findsNothing);
-      expect(find.text('获取模型'), findsOneWidget);
-      expect(find.text('测试连接'), findsOneWidget);
-
-      final Set<double> rimAngles = tester
-          .widgetList<LiquidGlassCard>(find.byType(LiquidGlassCard))
-          .map((LiquidGlassCard c) => c.rimAngleRad)
-          .toSet();
-      expect(rimAngles.length, greaterThanOrEqualTo(3));
-
+      await tester.ensureVisible(find.text('512K'));
       await tester.tap(find.text('512K'));
       await tester.pumpAndSettle();
       final TextField thresholdField = tester.widget<TextField>(
@@ -1367,7 +1373,9 @@ void main() {
       matching: _glyph(const LunaGlyph.check()),
     );
     expect(tester.widget<LunaGlyph>(check).color, LunaColors.pureWhite);
-    await tester.tap(find.bySemanticsLabel('移除 fixture-model'));
+    await tester.tap(find.byTooltip('移除 fixture-model'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('移除'));
     await tester.pumpAndSettle();
     expect(find.byKey(LunaModelPicker.fetchKey), findsOneWidget);
     expect(find.text('fixture-model'), findsNothing);
@@ -1694,7 +1702,7 @@ void main() {
       );
       await tester.tap(find.text('添加'));
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('移除 manual-image-fixture'), findsOneWidget);
+      expect(find.byTooltip('移除 manual-image-fixture'), findsOneWidget);
       final selectedModel = find.descendant(
         of: find.byKey(LunaModelPicker.panelKey),
         matching: find.text('manual-image-fixture'),

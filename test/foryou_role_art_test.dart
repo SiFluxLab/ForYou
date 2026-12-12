@@ -51,7 +51,7 @@ void main() {
   );
 
   testWidgets(
-    'built-in role has a local portrait with no network or profile write',
+    'without a custom photo the built-in role uses the first visible character',
     (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
@@ -64,12 +64,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final image = tester.widget<Image>(find.byType(Image));
-      final provider = image.image as ResizeImage;
-      expect(
-        (provider.imageProvider as AssetImage).assetName,
-        'assets/portraits/apricot.webp',
-      );
+      expect(find.text('小'), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

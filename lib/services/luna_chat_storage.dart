@@ -183,6 +183,21 @@ class LunaChatStorage {
     return copy.path;
   });
 
+  /// Copies a bundled portrait into the same owned storage as imported photos.
+  static Future<String> persistBundledAvatar({
+    required String cardId,
+    required Uint8List webp,
+  }) => _queueMediaOperation(() async {
+    final storageDir = await _resolveStorageDir();
+    if (storageDir == null) throw StateError('Avatar storage unavailable.');
+    final dir = await _avatarsDir(storageDir).create(recursive: true);
+    final name =
+        '${_sanitizeSegment(cardId)}_${DateTime.now().microsecondsSinceEpoch}.webp';
+    final file = File('${dir.path}${Platform.pathSeparator}$name');
+    await file.writeAsBytes(webp, flush: true);
+    return file.path;
+  });
+
   /// Safely deletes a previously persisted avatar only if it lives inside
   /// Luna's private `luna_avatars/` directory.
   static Future<void> deleteCharacterAvatar(String path) {

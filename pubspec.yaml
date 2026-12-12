@@ -1,7 +1,7 @@
 name: foryou
 description: "ForYou - an immersive AI companion chat app (Flutter + Rust)"
 publish_to: 'none'
-version: 0.2.0+3
+version: 0.3.0+4
 
 environment:
   sdk: ^3.13.7
@@ -22,6 +22,7 @@ dev_dependencies:
 flutter:
   assets:
     - assets/portraits/
+    - assets/icon/foryou_mark.png
   fonts:
     - family: MiSans
       fonts:

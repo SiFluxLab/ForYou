@@ -441,6 +441,7 @@ class _LunaHomePageState extends State<LunaHomePage>
             listenable: Listenable.merge([_engine, _groups]),
             builder: (context, _) => LunaChatListScreen(
               dataReady: _engine.historyHydrated,
+              weatherVisible: _selectedTab == 0,
               conversations: _engine.conversations,
               conversationPreview: _engine.conversationPreview,
               draftPreviewFor: _engine.draftPreviewForCard,
@@ -516,6 +517,7 @@ class _LunaHomePageState extends State<LunaHomePage>
                       selectedIndex: _selectedTab,
                       accentColor: Color(appearance.accentColor),
                       onSelected: _selectTab,
+                      samplesBackdrop: _selectedTab != 0,
                     ),
                   ),
                 ),

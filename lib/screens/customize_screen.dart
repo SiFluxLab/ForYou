@@ -1,8 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:foryou/screens/model_config_controls.dart';
-import 'package:foryou/widgets/luna_text_menu.dart';
 import 'package:foryou/screens/image_model_screen.dart';
 import 'package:foryou/services/luna_model_keys.dart';
 import 'package:foryou/services/luna_rust_bridge.dart';
@@ -34,6 +35,7 @@ class CustomizeScreen extends StatefulWidget {
   static const Key fetchModelsButtonKey = Key('luna_customize_fetch_models');
   static const Key testConnectionButtonKey = Key('luna_customize_test_conn');
   static const Key primaryModelRowKey = Key('luna_customize_primary_model');
+  static const Key reasoningEffortKey = Key('luna_customize_reasoning_effort');
   static const Key contextLengthFieldKey = Key('luna_customize_context_length');
   static const Key contextThresholdFieldKey = Key(
     'luna_customize_context_threshold',
@@ -158,14 +160,13 @@ class TextModelConfigScreen extends StatefulWidget {
 }
 
 class _CustomizeScreenState extends State<TextModelConfigScreen>
-    with TickerProviderStateMixin, ModelPickerState<TextModelConfigScreen> {
+    with ModelPickerState<TextModelConfigScreen> {
   final ScrollController _scrollController = ScrollController();
   late final _cardId = widget.cardId ?? LunaRustBridge.activeCharacterCard.id;
   late final TextEditingController _baseUrlController;
   late final TextEditingController _apiKeyController;
   late final TextEditingController _contextLengthController;
   late final TextEditingController _contextThresholdController;
-  late final Listenable _pageTransformRepaint;
 
   late ApiProtocol _protocol;
   late String _primaryModel;
@@ -179,6 +180,20 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
   bool _isFetchingModels = false;
   bool _isTestingConnection = false;
   bool _dirty = false;
+  String? _refreshMessage;
+  bool _refreshFailed = false;
+
+  bool get _busy => _isSaving || _isFetchingModels || _isTestingConnection;
+
+  @override
+  ModelPickerData get modelPickerData => (
+    primaryModel: _primaryModel,
+    models: _models,
+    busy: _busy,
+    fetching: _isFetchingModels,
+    refreshMessage: _refreshMessage,
+    refreshFailed: _refreshFailed,
+  );
 
   late EndpointValidationDto _endpointCheck;
 
@@ -209,11 +224,6 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
     )..addListener(_handleContextThresholdTyped);
 
     _endpointCheck = _validateBaseUrl();
-
-    _pageTransformRepaint = Listenable.merge(<Listenable>[
-      _scrollController,
-      modelPickerMotion,
-    ]);
   }
 
   @override
@@ -352,7 +362,7 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
     final check = validatedEndpoint ?? _validatedEndpoint();
     if (check == null) return false;
 
-    setState(() => _isSaving = true);
+    updateModelState(() => _isSaving = true);
     try {
       final String enteredKey = _apiKeyController.text.trim();
       final ProviderConfigDto saved = await LunaRustBridge.saveCustomizeConfig(
@@ -375,7 +385,7 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
       _contextLengthController.text = saved.contextLength.toString();
       _contextThresholdController.text = saved.contextThreshold.toString();
       _syncingContextControllers = false;
-      setState(() {
+      updateModelState(() {
         _protocol = saved.protocol;
         _primaryModel = saved.primaryModel;
         _models = List<ModelCatalogEntry>.from(saved.models);
@@ -399,7 +409,7 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
       return false;
     } finally {
       if (mounted) {
-        setState(() => _isSaving = false);
+        updateModelState(() => _isSaving = false);
       }
     }
   }
@@ -431,17 +441,25 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
     );
   }
 
-  Future<void> _handleFetchModels() async {
+  Future<void> _handleFetchModels({bool fromPicker = false}) async {
     if (_isFetchingModels || _isSaving) return;
     final request = _prepareEndpointRequest();
-    if (request == null) return;
+    if (request == null) {
+      updateModelState(() {
+        _refreshMessage = _endpointCheck.errorMessage;
+        _refreshFailed = true;
+      });
+      return;
+    }
     final (:protocol, :baseUrl, :savedEndpoint, :overrideKey, :pendingSave) =
         request;
-    if (pendingSave != null && (!await pendingSave || !mounted)) return;
-
-    setState(() => _isFetchingModels = true);
-    final pickerWasOpen = isModelPickerOpen;
+    var openAfterFetch = false;
+    updateModelState(() {
+      _isFetchingModels = true;
+      _refreshMessage = null;
+    });
     try {
+      if (pendingSave != null && (!await pendingSave || !mounted)) return;
       final FetchModelsResultDto result = await LunaRustBridge.fetchModels(
         cardId: _cardId,
         protocol: protocol,
@@ -453,8 +471,12 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
           _endpointCheck.normalizedBaseUrl != baseUrl) {
         return;
       }
+      updateModelState(() {
+        _refreshMessage = result.message;
+        _refreshFailed = !result.ok;
+      });
       if (result.ok) {
-        setState(() {
+        updateModelState(() {
           _models = mergeModelCatalog(
             _models,
             result.models,
@@ -465,14 +487,17 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
           }
           _dirty |= !savedEndpoint;
         });
-        showLunaToast(context, result.message);
-        if (!pickerWasOpen && _models.isNotEmpty) setModelPickerOpen(true);
-      } else {
-        showLunaToast(context, result.message, isError: true);
+        openAfterFetch = !fromPicker && _models.isNotEmpty;
+      }
+      if (!fromPicker) {
+        showLunaToast(context, result.message, isError: !result.ok);
       }
     } finally {
       if (mounted) {
-        setState(() => _isFetchingModels = false);
+        updateModelState(() => _isFetchingModels = false);
+        if (openAfterFetch && (ModalRoute.of(context)?.isCurrent ?? false)) {
+          _openModelPicker();
+        }
       }
     }
   }
@@ -483,10 +508,9 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
     if (request == null) return;
     final (:protocol, :baseUrl, savedEndpoint: _, :overrideKey, :pendingSave) =
         request;
-    if (pendingSave != null && (!await pendingSave || !mounted)) return;
-
-    setState(() => _isTestingConnection = true);
+    updateModelState(() => _isTestingConnection = true);
     try {
+      if (pendingSave != null && (!await pendingSave || !mounted)) return;
       await LunaRustBridge.testConnection(
         cardId: _cardId,
         protocol: protocol,
@@ -496,7 +520,7 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
       );
     } finally {
       if (mounted) {
-        setState(() => _isTestingConnection = false);
+        updateModelState(() => _isTestingConnection = false);
       }
     }
   }
@@ -504,7 +528,7 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
   Future<void> _selectReasoningEffort(ReasoningEffort next) async {
     if (_reasoningEffort == next) return;
     _haptic();
-    setState(() {
+    updateModelState(() {
       _reasoningEffort = next;
       _dirty = true;
     });
@@ -515,9 +539,8 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
 
   Future<void> _selectPrimaryModel(String modelId) async {
     _haptic();
-    setModelPickerOpen(false);
     if (_primaryModel == modelId) return;
-    setState(() {
+    updateModelState(() {
       _primaryModel = modelId;
       _dirty = true;
     });
@@ -526,7 +549,7 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
 
   Future<void> _deleteCatalogModel(String modelId) async {
     _haptic();
-    setState(() {
+    updateModelState(() {
       _models = _models.where((model) => model.id != modelId).toList();
       if (_primaryModel == modelId) _primaryModel = '';
       _dirty = true;
@@ -534,123 +557,235 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
     if (_matchesSavedEndpoint) await _persistCurrentConfig(showToast: false);
   }
 
-  Widget _buildModelCard(BuildContext context, Color accent) {
-    final ink = LunaBackdropStyle.glassForegroundOf(context);
-    final busy = _isSaving || _isFetchingModels || _isTestingConnection;
-    return LiquidGlassCard(
-      borderRadius: 26,
-      rimIntensity: .62,
-      frostStrength: .39,
-      rimAngleRad: .72,
+  void _openModelPicker() => openModelPicker(
+    onFetch: () => _handleFetchModels(fromPicker: true),
+    onSelect: _selectPrimaryModel,
+    onDelete: _deleteCatalogModel,
+    onAdd: _addManualModel,
+    manualTitle: '手动添加文本模型',
+  );
+
+  Future<void> _addManualModel(String modelId) async {
+    if (_busy) return;
+    if (RegExp(r'[\s\x00-\x1f\x7f-\x9f]', unicode: true).hasMatch(modelId)) {
+      showLunaToast(context, '模型 ID 不能包含空格或控制字符', isError: true);
+      return;
+    }
+    if (utf8.encode(modelId).length > 160) {
+      showLunaToast(context, '模型 ID 最多 160 字节', isError: true);
+      return;
+    }
+    _haptic();
+    if (_matchesSavedEndpoint) {
+      // The manual catalog action targets only the already saved endpoint. It
+      // must not implicitly save unrelated pending edits or a typed API key.
+      updateModelState(() => _isSaving = true);
+      try {
+        final saved = await LunaRustBridge.addManualCatalogModel(
+          cardId: _cardId,
+          modelId: modelId,
+          setAsPrimary: _primaryModel.isEmpty,
+        );
+        if (!mounted) return;
+        final entry = saved.models
+            .where((entry) => entry.id == modelId)
+            .firstOrNull;
+        if (entry == null) return;
+        updateModelState(() {
+          _models = [entry, ..._models.where((entry) => entry.id != modelId)];
+          if (_primaryModel.isEmpty) _primaryModel = saved.primaryModel;
+        });
+      } catch (error) {
+        if (mounted) showLunaToast(context, '无法添加模型：$error', isError: true);
+      } finally {
+        if (mounted) updateModelState(() => _isSaving = false);
+      }
+      return;
+    }
+    updateModelState(() {
+      if (!_models.any((entry) => entry.id == modelId)) {
+        _models = [
+          ModelCatalogEntry(
+            id: modelId,
+            displayName: modelId,
+            ownedBy: '手动添加',
+            isManual: true,
+          ),
+          ..._models,
+        ];
+      }
+      if (_primaryModel.isEmpty) _primaryModel = modelId;
+      _dirty = true;
+    });
+  }
+
+  static String _shortProtocolName(ApiProtocol protocol) => switch (protocol) {
+    ApiProtocol.openAiCompatible => 'OpenAI',
+    ApiProtocol.anthropic => 'Anthropic',
+    ApiProtocol.gemini => 'Gemini',
+  };
+
+  static String _reasoningDescription(ReasoningEffort effort) =>
+      switch (effort) {
+        ReasoningEffort.off => '不主动请求额外的推理强度。',
+        ReasoningEffort.low => '轻量推理，适合简单问题与快速回复。',
+        ReasoningEffort.medium => '兼顾推理深度和响应速度。',
+        ReasoningEffort.high => '适合复杂问题，可能需要更长时间。',
+        ReasoningEffort.xHigh => '投入更多推理资源，适合困难任务。',
+        ReasoningEffort.max => '请求最高推理强度，可能最慢或消耗更多配额。',
+      };
+
+  Future<void> _chooseReasoningEffort() async {
+    _haptic();
+    FocusManager.instance.primaryFocus?.unfocus();
+    final next = await showLunaGlassPopup<ReasoningEffort>(
+      context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('思考强度'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('实际支持的档位和效果取决于模型与接口。'),
+            const SizedBox(height: 8),
+            for (final effort in CustomizeScreen.reasoningEfforts)
+              ListTile(
+                key: ValueKey('reasoning_${effort.name}'),
+                contentPadding: EdgeInsets.zero,
+                selected: effort == _reasoningEffort,
+                title: Text(LunaRustBridge.reasoningEffortLabel(effort)),
+                subtitle: Text(_reasoningDescription(effort)),
+                trailing: effort == _reasoningEffort
+                    ? const Icon(Icons.check)
+                    : null,
+                onTap: () => Navigator.pop(context, effort),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && !_busy && next != null) await _selectReasoningEffort(next);
+  }
+
+  Widget _advancedSettings(BuildContext context, Color accent) {
+    final paper = LunaPaperStyle.of(context);
+    return LunaPaperCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
         children: [
-          LunaModelPicker(
-            rowKey: CustomizeScreen.primaryModelRowKey,
-            motion: modelPickerMotion,
-            expanded: isModelPickerOpen,
-            primaryModel: _primaryModel,
-            models: _models,
-            accent: accent,
-            filledGlyph: true,
-            onToggle: toggleModelPicker,
-            onSelect: busy ? null : _selectPrimaryModel,
-            onDelete: busy ? null : _deleteCatalogModel,
-            onFetch: busy ? null : _handleFetchModels,
-          ),
-          const LunaGlassCardDivider(indent: 50),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 13),
-            child: Column(
-              spacing: 10,
-              children: [
-                Row(
-                  children: [
-                    LunaGlyph.thinking(color: ink, size: 18.5),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        '思考强度',
-                        style: TextStyle(
-                          color: ink,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
+          Text('高级设置', style: TextStyle(color: paper.muted, fontSize: 13)),
+          InkWell(
+            key: CustomizeScreen.reasoningEffortKey,
+            onTap: _busy ? null : _chooseReasoningEffort,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                spacing: 10,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [
+                        const ModelConfigLabel('思考强度'),
+                        Text(
+                          LunaRustBridge.reasoningEffortLabel(_reasoningEffort),
+                          style: TextStyle(
+                            color: paper.accent,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
+                        Text(
+                          _reasoningDescription(_reasoningEffort),
+                          style: TextStyle(color: paper.muted),
+                        ),
+                      ],
                     ),
-                    Text(
-                      LunaRustBridge.reasoningEffortLabel(_reasoningEffort),
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-                LunaSlidingLiquidSegment(
-                  labels: CustomizeScreen.reasoningEfforts
-                      .map(LunaRustBridge.reasoningEffortLabel)
-                      .toList(growable: false),
-                  selectedIndex: CustomizeScreen.reasoningEfforts.indexOf(
-                    _reasoningEffort,
                   ),
-                  accent: accent,
-                  height: 32,
-                  fontSize: 11.4,
-                  onSelected: (index) => _selectReasoningEffort(
-                    CustomizeScreen.reasoningEfforts[index],
-                  ),
-                ),
-              ],
+                  LunaGlyph.chevronRight(color: paper.muted, size: 16),
+                ],
+              ),
             ),
+          ),
+          Divider(height: 1, color: paper.border),
+          const ModelConfigLabel('上下文长度'),
+          Text('模型可用的上下文容量（tokens）。', style: TextStyle(color: paper.muted)),
+          ModelConfigSegment(
+            labels: CustomizeScreen.contextPresets
+                .map((preset) => preset.label)
+                .toList(growable: false),
+            selectedIndex: CustomizeScreen.contextPresets.indexWhere(
+              (preset) => preset.tokens == _contextLength,
+            ),
+            accent: accent,
+            onSelected: (index) => _selectContextPreset(
+              CustomizeScreen.contextPresets[index].tokens,
+            ),
+          ),
+          ModelConfigField(
+            fieldKey: CustomizeScreen.contextLengthFieldKey,
+            controller: _contextLengthController,
+            semanticsLabel: '上下文长度',
+            hint: '262144',
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          ),
+          Divider(height: 1, color: paper.border),
+          const ModelConfigLabel('上下文阈值'),
+          Text('达到该 token 数后触发上下文压缩。', style: TextStyle(color: paper.muted)),
+          ModelConfigField(
+            fieldKey: CustomizeScreen.contextThresholdFieldKey,
+            controller: _contextThresholdController,
+            semanticsLabel: '上下文阈值',
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          ),
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '$_thresholdPercent%',
+                style: TextStyle(color: paper.ink, fontWeight: FontWeight.w600),
+              ),
+              TextButton(
+                onPressed: _resetThresholdTo80Percent,
+                child: Text(_thresholdFollows80Percent ? '自动跟随' : '恢复为 80%'),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  String _shortProtocolName(ApiProtocol protocol) {
-    switch (protocol) {
-      case ApiProtocol.openAiCompatible:
-        return 'OpenAI';
-      case ApiProtocol.anthropic:
-        return 'Anthropic';
-      case ApiProtocol.gemini:
-        return 'Gemini';
-    }
-  }
-
   @override
-  Widget build(BuildContext context) {
-    final test = LunaRustBridge.connectionTestFor(_cardId).value;
-
-    return ValueListenableBuilder<AppearanceConfigDto>(
-      valueListenable: LunaRustBridge.appearanceConfig,
-      builder: (BuildContext context, AppearanceConfigDto appearance, _) {
-        final Color accent = Color(appearance.accentColor);
-        return PopScope<Object?>(
-          canPop: !isModelPickerOpen,
-          onPopInvokedWithResult: (bool didPop, Object? _) {
-            if (!didPop && isModelPickerOpen) {
-              setModelPickerOpen(false);
-            }
-          },
-          child: LunaSettingsPage(
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<AppearanceConfigDto>(
+        valueListenable: LunaRustBridge.appearanceConfig,
+        builder: (context, appearance, _) {
+          final accent = Color(appearance.accentColor);
+          return LunaSettingsPage(
             adaptiveGlass: true,
             screenKey: CustomizeScreen.textScreenKey,
             controller: _scrollController,
-            repaint: _pageTransformRepaint,
-            isFastTransition: () => modelPickerMotion.isAnimating,
-            bottomPadding: 36.0,
-            onBackgroundTap: () {
-              FocusManager.instance.primaryFocus?.unfocus();
-              if (isModelPickerOpen) setModelPickerOpen(false);
-            },
+            bottomPadding: 36,
+            onBackgroundTap: () =>
+                FocusManager.instance.primaryFocus?.unfocus(),
             header: LunaGlassPageHeader(
               title: '文本模型',
               backButtonKey: CustomizeScreen.textBackButtonKey,
-              backRimAngleRad: -0.28,
+              backRimAngleRad: -.28,
               onBack: () => Navigator.of(context).maybePop(),
               trailing: lunaSettingsSaveButton(
                 key: CustomizeScreen.saveButtonKey,
@@ -659,459 +794,45 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
               ),
             ),
             buildChildren: (context) => [
+              ModelConfigOverview(
+                rowKey: CustomizeScreen.primaryModelRowKey,
+                fetchKey: CustomizeScreen.fetchModelsButtonKey,
+                testKey: CustomizeScreen.testConnectionButtonKey,
+                primaryModel: _primaryModel,
+                fetching: _isFetchingModels,
+                testing: _isTestingConnection,
+                onPicker: _openModelPicker,
+                onFetch: _busy ? null : _handleFetchModels,
+                onTest: _busy ? null : _handleTestConnection,
+                result: LunaRustBridge.connectionTestFor(_cardId).value,
+              ),
+              const SizedBox(height: 14),
+              ModelConnectionSettings(
+                protocolLabel: 'API 协议',
+                protocols: ApiProtocol.values
+                    .map(_shortProtocolName)
+                    .toList(growable: false),
+                selectedIndex: ApiProtocol.values.indexOf(_protocol),
+                accent: accent,
+                onSelected: (index) =>
+                    _selectProtocol(ApiProtocol.values[index]),
+                urlKey: CustomizeScreen.baseUrlFieldKey,
+                urlController: _baseUrlController,
+                urlHint: LunaRustBridge.protocolDefaultBaseUrl(_protocol),
+                endpointCheck: _endpointCheck,
+              ),
+              const SizedBox(height: 14),
               LunaModelKeyIsland(
                 scope: LunaModelKeyScope.text,
                 cardId: _cardId,
                 controller: _apiKeyController,
                 fieldKey: CustomizeScreen.apiKeyFieldKey,
-                enabled:
-                    !_isSaving && !_isFetchingModels && !_isTestingConnection,
+                enabled: !_busy,
               ),
               const SizedBox(height: 14),
-
-              // Card 1: API 协议 / API 地址
-              LiquidGlassCard(
-                borderRadius: 26.0,
-                rimIntensity: 0.62,
-                frostStrength: 0.38,
-                rimAngleRad: -0.36,
-                rimSpread: -0.05,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    // 1) API 协议
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        18.0,
-                        15.0,
-                        18.0,
-                        15.0,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              LunaGlyph.protocol(
-                                color: LunaBackdropStyle.glassForegroundOf(
-                                  context,
-                                ),
-                                size: 19.0,
-                              ),
-                              SizedBox(width: 12.0),
-                              Text(
-                                'API 协议',
-                                style: TextStyle(
-                                  color: LunaBackdropStyle.glassForegroundOf(
-                                    context,
-                                  ),
-                                  fontSize: 15.0,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12.0),
-                          LunaSlidingLiquidSegment(
-                            labels: ApiProtocol.values
-                                .map(_shortProtocolName)
-                                .toList(growable: false),
-                            selectedIndex: ApiProtocol.values.indexOf(
-                              _protocol,
-                            ),
-                            accent: accent,
-                            height: 38.0,
-                            fontSize: 13.0,
-                            onSelected: (int idx) =>
-                                _selectProtocol(ApiProtocol.values[idx]),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const LunaGlassCardDivider(indent: 50.0),
-
-                    // 2) API 地址
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        18.0,
-                        13.0,
-                        18.0,
-                        13.0,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              LunaGlyph.globeLink(
-                                color: LunaBackdropStyle.glassForegroundOf(
-                                  context,
-                                ),
-                                size: 19.0,
-                              ),
-                              const SizedBox(width: 12.0),
-                              Text(
-                                'API 地址',
-                                style: TextStyle(
-                                  color: LunaBackdropStyle.glassForegroundOf(
-                                    context,
-                                  ),
-                                  fontSize: 15.0,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(width: 14.0),
-                              Expanded(
-                                child: TextField(
-                                  contextMenuBuilder: buildLunaTextMenu,
-                                  key: CustomizeScreen.baseUrlFieldKey,
-                                  controller: _baseUrlController,
-                                  textAlign: TextAlign.end,
-                                  autocorrect: false,
-                                  enableSuggestions: false,
-                                  keyboardType: TextInputType.url,
-                                  style: TextStyle(
-                                    color: LunaBackdropStyle.glassForegroundOf(
-                                      context,
-                                    ),
-                                    fontSize: 14.0,
-                                  ),
-                                  decoration: InputDecoration(
-                                    isDense: true,
-                                    border: InputBorder.none,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      vertical: 4.0,
-                                    ),
-                                    hintText:
-                                        LunaRustBridge.protocolDefaultBaseUrl(
-                                          _protocol,
-                                        ),
-                                    hintStyle: TextStyle(
-                                      color:
-                                          LunaBackdropStyle.glassForegroundOf(
-                                            context,
-                                          ).withAlpha(0xA8),
-                                      fontSize: 13.5,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          LunaGlassReveal(
-                            child: _endpointCheck.isValid
-                                ? null
-                                : Padding(
-                                    padding: const EdgeInsets.only(
-                                      left: 31.0,
-                                      top: 6.0,
-                                    ),
-                                    child: Text(
-                                      _endpointCheck.errorMessage,
-                                      style: TextStyle(
-                                        color: lunaSettingsErrorColor(context),
-                                        fontSize: 12.0,
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 18.0),
-
-              _buildModelCard(context, accent),
-
-              const SizedBox(height: 18.0),
-
-              // Card 3: 上下文长度 (presets 128K/256K/512K/1M/2M + custom) & 上下文阈值 (auto 80%)
-              LiquidGlassCard(
-                borderRadius: 26.0,
-                rimIntensity: 0.60,
-                frostStrength: 0.40,
-                rimAngleRad: -0.68,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        18.0,
-                        14.0,
-                        18.0,
-                        14.0,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              LunaGlyph.context(
-                                color: LunaBackdropStyle.glassForegroundOf(
-                                  context,
-                                ),
-                                size: 19.0,
-                              ),
-                              const SizedBox(width: 12.0),
-                              Text(
-                                '上下文长度',
-                                style: TextStyle(
-                                  color: LunaBackdropStyle.glassForegroundOf(
-                                    context,
-                                  ),
-                                  fontSize: 15.0,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(width: 12.0),
-                              Expanded(
-                                child: TextField(
-                                  contextMenuBuilder: buildLunaTextMenu,
-                                  key: CustomizeScreen.contextLengthFieldKey,
-                                  controller: _contextLengthController,
-                                  textAlign: TextAlign.end,
-                                  keyboardType: TextInputType.number,
-                                  inputFormatters: <TextInputFormatter>[
-                                    FilteringTextInputFormatter.digitsOnly,
-                                  ],
-                                  style: TextStyle(
-                                    color: LunaBackdropStyle.glassForegroundOf(
-                                      context,
-                                    ),
-                                    fontSize: 14.0,
-                                  ),
-                                  decoration: InputDecoration(
-                                    isDense: true,
-                                    border: InputBorder.none,
-                                    contentPadding: EdgeInsets.symmetric(
-                                      vertical: 4.0,
-                                    ),
-                                    hintText: '262144',
-                                    hintStyle: TextStyle(
-                                      color:
-                                          LunaBackdropStyle.glassForegroundOf(
-                                            context,
-                                          ).withAlpha(0xA8),
-                                      fontSize: 13.5,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 11.0),
-                          LunaSlidingLiquidSegment(
-                            labels: CustomizeScreen.contextPresets
-                                .map((e) => e.label)
-                                .toList(growable: false),
-                            selectedIndex: CustomizeScreen.contextPresets
-                                .indexWhere((e) => e.tokens == _contextLength),
-                            accent: accent,
-                            height: 34.0,
-                            fontSize: 12.2,
-                            onSelected: (int idx) => _selectContextPreset(
-                              CustomizeScreen.contextPresets[idx].tokens,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const LunaGlassCardDivider(indent: 50.0),
-
-                    // 上下文阈值 (auto-tracks 80% of 上下文长度; editable)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        18.0,
-                        13.0,
-                        18.0,
-                        13.0,
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          LunaGlyph.customize(
-                            color: LunaBackdropStyle.glassForegroundOf(context),
-                            size: 18.5,
-                          ),
-                          const SizedBox(width: 12.0),
-                          Text(
-                            '上下文阈值',
-                            style: TextStyle(
-                              color: LunaBackdropStyle.glassForegroundOf(
-                                context,
-                              ),
-                              fontSize: 15.0,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(width: 8.0),
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _resetThresholdTo80Percent,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7.5,
-                                vertical: 2.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _thresholdFollows80Percent
-                                    ? accent.withAlpha(0x30)
-                                    : LunaBackdropStyle.glassForegroundOf(
-                                        context,
-                                      ).withAlpha(0x14),
-                                borderRadius: BorderRadius.circular(10.0),
-                              ),
-                              child: Text(
-                                '$_thresholdPercent%',
-                                style: TextStyle(
-                                  color: _thresholdFollows80Percent
-                                      ? LunaBackdropStyle.glassForegroundOf(
-                                          context,
-                                        )
-                                      : LunaBackdropStyle.glassForegroundOf(
-                                          context,
-                                        ).withAlpha(0x99),
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10.0),
-                          Expanded(
-                            child: TextField(
-                              contextMenuBuilder: buildLunaTextMenu,
-                              key: CustomizeScreen.contextThresholdFieldKey,
-                              controller: _contextThresholdController,
-                              textAlign: TextAlign.end,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: <TextInputFormatter>[
-                                FilteringTextInputFormatter.digitsOnly,
-                              ],
-                              style: TextStyle(
-                                color: LunaBackdropStyle.glassForegroundOf(
-                                  context,
-                                ),
-                                fontSize: 14.0,
-                              ),
-                              decoration: const InputDecoration(
-                                isDense: true,
-                                border: InputBorder.none,
-                                contentPadding: EdgeInsets.symmetric(
-                                  vertical: 4.0,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 18.0),
-
-              LunaModelNetworkActions(
-                fetchKey: CustomizeScreen.fetchModelsButtonKey,
-                testKey: CustomizeScreen.testConnectionButtonKey,
-                fetching: _isFetchingModels,
-                testing: _isTestingConnection,
-                onFetch: _isSaving || _isFetchingModels || _isTestingConnection
-                    ? null
-                    : _handleFetchModels,
-                onTest: _isSaving || _isFetchingModels || _isTestingConnection
-                    ? null
-                    : _handleTestConnection,
-              ),
-
-              LunaGlassReveal(
-                child: test == null
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsets.only(top: 14.0),
-                        child: LiquidGlassCard(
-                          borderRadius: 22.0,
-                          rimIntensity: 0.54,
-                          frostStrength: 0.40,
-                          rimAngleRad: 1.15,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18.0,
-                            vertical: 14.0,
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: <Widget>[
-                              Transform.translate(
-                                offset: const Offset(0.0, 0.5),
-                                child: Container(
-                                  width: 8.0,
-                                  height: 8.0,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: test.ok
-                                        ? accent
-                                        : lunaSettingsErrorColor(context),
-                                    border: Border.all(
-                                      color:
-                                          LunaBackdropStyle.glassForegroundOf(
-                                            context,
-                                          ).withValues(alpha: .4),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 11.0),
-                              Expanded(
-                                child: Text(
-                                  test.statusCode == 401
-                                      ? '${test.message}\n${test.detail}'
-                                      : test.message,
-                                  maxLines: test.statusCode == 401 ? null : 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    applyHeightToFirstAscent: false,
-                                    applyHeightToLastDescent: false,
-                                  ),
-                                  style: TextStyle(
-                                    color: LunaBackdropStyle.glassForegroundOf(
-                                      context,
-                                    ),
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w500,
-                                    height: 1.2,
-                                  ),
-                                ),
-                              ),
-                              if (test.statusCode > 0)
-                                Text(
-                                  '${test.statusCode}',
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    applyHeightToFirstAscent: false,
-                                    applyHeightToLastDescent: false,
-                                  ),
-                                  style: TextStyle(
-                                    color: LunaBackdropStyle.glassForegroundOf(
-                                      context,
-                                    ).withAlpha(0x78),
-                                    fontSize: 12.0,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.2,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-              ),
+              _advancedSettings(context, accent),
             ],
-          ),
-        );
-      },
-    );
-  }
+          );
+        },
+      );
 }

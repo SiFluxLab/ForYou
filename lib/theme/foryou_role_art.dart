@@ -48,7 +48,7 @@ abstract final class ForYouRoleArt {
     );
   }
 
-  static const _portraits = [
+  static const portraits = [
     'assets/portraits/apricot.webp',
     'assets/portraits/mist.webp',
     'assets/portraits/sage.webp',
@@ -63,9 +63,8 @@ abstract final class ForYouRoleArt {
     for (final byte in cardId.codeUnits) {
       hash = ((hash ^ byte) * 0x01000193) & 0xffffffff;
     }
-    return (hash ^ (hash >> 11) ^ (hash >> 20)) % _portraits.length;
+    return (hash ^ (hash >> 11) ^ (hash >> 20)) % portraits.length;
   }
 
-  static String portraitAsset(String cardId) =>
-      _portraits[paletteIndex(cardId)];
+  static String portraitAsset(String cardId) => portraits[paletteIndex(cardId)];
 }
