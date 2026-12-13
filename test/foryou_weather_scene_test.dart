@@ -1,7 +1,7 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,6 +73,11 @@ int _changedPixels(Uint8List a, Uint8List b) {
 int _sample(Uint8List bytes, int x, int y, int channel) =>
     bytes[(y * _width + x) * 4 + channel];
 
+double _luma(Uint8List bytes, int width, int x, int y) {
+  final i = (y * width + x) * 4;
+  return .2126 * bytes[i] + .7152 * bytes[i + 1] + .0722 * bytes[i + 2];
+}
+
 void main() {
   setUp(() {
     final oldOverride = ForYouWeatherScene.debugDisableAutomaticMotion;
@@ -99,6 +104,44 @@ void main() {
           format: ui.ImageByteFormat.png,
         );
         File('$previewDir/${kind.name}.png').writeAsBytesSync(png);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  // Opt-in host captures for the three acceptance viewport/DPR tiers. The
+  // harness sets FORYOU_WEATHER_HIRES_DIR; normal CI keeps this test skipped.
+  const hiresDir = String.fromEnvironment('FORYOU_WEATHER_HIRES_DIR');
+  if (hiresDir.isNotEmpty) {
+    testWidgets('export three viewport tiers for four environments', (
+      tester,
+    ) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      for (final (label, size, dpr) in <(String, Size, double)>[
+        ('360x780@3', const Size(360, 780), 3),
+        ('1024x1366@2', const Size(1024, 1366), 2),
+        ('1600x1000@2', const Size(1600, 1000), 2),
+      ]) {
+        tester.view.physicalSize = Size(size.width * dpr, size.height * dpr);
+        tester.view.devicePixelRatio = dpr;
+        for (final kind in ForYouWeatherKind.values) {
+          await tester.pumpWidget(
+            _stage(
+              ForYouWeatherScene(from: kind, reduceMotion: true),
+              size: size,
+              pixelRatio: dpr,
+            ),
+          );
+          final png = await _pixels(
+            tester,
+            pixelRatio: dpr,
+            format: ui.ImageByteFormat.png,
+          );
+          final directory = Directory(hiresDir)..createSync(recursive: true);
+          File('${directory.path}/${label}_${kind.name}.png')
+              .writeAsBytesSync(png);
+        }
       }
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -188,12 +231,7 @@ void main() {
         ),
       );
       final pixels = await _pixels(tester, pixelRatio: dpr);
-      double luma(int x, int y) {
-        final i = (y * widthPx + x) * 4;
-        return .2126 * pixels[i] +
-            .7152 * pixels[i + 1] +
-            .0722 * pixels[i + 2];
-      }
+      double luma(int x, int y) => _luma(pixels, widthPx, x, y);
 
       double artLuma((int, int) p) =>
           luma(p.$1 * widthPx ~/ 480, p.$2 * heightPx ~/ 672);
@@ -220,54 +258,127 @@ void main() {
     }
   });
 
-  testWidgets(
-    'shared raster follows viewport and DPR, reuses buckets and evicts',
-    (tester) async {
-      const scene = ForYouWeatherScene(reduceMotion: true);
-      await tester.pumpWidget(_stage(scene));
-      final small = ForYouWeatherScene.debugBackdropCache;
-      expect(small.mostRecentWidth, 192);
-      expect(small.mostRecentHeight, 256);
-      expect(small.entries, 1);
+  testWidgets('shared vector scene caches pictures, not viewport rasters', (
+    tester,
+  ) async {
+    const scene = ForYouWeatherScene(reduceMotion: true);
+    await tester.pumpWidget(_stage(scene));
+    final small = ForYouWeatherScene.debugBackdropCache;
+    // The study scene lazily recorded its far and near contour pictures.
+    expect(small.entries, 2);
+    expect(small.pixels, 331776);
+    expect(small.pixels, lessThan(8 * 1024 * 1024));
+    expect(small.mostRecentWidth, 180);
+    expect(small.mostRecentHeight, 252);
 
-      await tester.pumpWidget(_stage(scene, pixelRatio: 3));
-      final large = ForYouWeatherScene.debugBackdropCache;
-      expect(large.mostRecentWidth, 576);
-      expect(large.mostRecentHeight, 768);
-      expect(large.entries, 2);
+    await tester.pumpWidget(_stage(scene, pixelRatio: 3));
+    final large = ForYouWeatherScene.debugBackdropCache;
+    // DPR changes the rasterization transform, not the retained vector cache.
+    expect(large.entries, 2);
+    expect(large.pixels, small.pixels);
+    expect(large.mostRecentWidth, 540);
+    expect(large.mostRecentHeight, 756);
+
+    await tester.pumpWidget(
+      _stage(scene, pixelRatio: 3, size: const Size(181, 253)),
+    );
+    final resized = ForYouWeatherScene.debugBackdropCache;
+    expect(resized.entries, 2);
+    expect(resized.pixels, small.pixels);
+    expect(resized.mostRecentWidth, 543);
+    expect(resized.mostRecentHeight, 759);
+
+    for (final kind in ForYouWeatherKind.values) {
       await tester.pumpWidget(
-        _stage(scene, pixelRatio: 3, size: const Size(181, 253)),
+        _stage(
+          ForYouWeatherScene(
+            from: kind,
+            to: ForYouWeatherKind.study,
+            page: const AlwaysStoppedAnimation(.5),
+            reduceMotion: true,
+          ),
+          size: const Size(620, 560),
+          pixelRatio: 5,
+        ),
       );
-      expect(ForYouWeatherScene.debugBackdropCache, large);
+    }
+    final all = ForYouWeatherScene.debugBackdropCache;
+    expect(all.entries, 8);
+    expect(all.pixels, small.pixels);
+    expect(all.mostRecentWidth, 3100);
+    expect(all.mostRecentHeight, 2800);
 
-      for (final kind in ForYouWeatherKind.values) {
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(ForYouWeatherScene.debugBackdropCache.entries, 0);
+    expect(ForYouWeatherScene.debugBackdropCache.pixels, 0);
+    expect(ForYouWeatherScene.debugBackdropCache.mostRecentWidth, 0);
+    expect(ForYouWeatherScene.debugBackdropCache.mostRecentHeight, 0);
+  });
+
+  testWidgets(
+    'one hard contour keeps its edge across three viewport/DPR tiers',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final stepValues = <double>[];
+      final contrastValues = <double>[];
+      // Same contour in every capture: the study return-wall edge at
+      // artboard x = 360, sampled at artboard y = 310. The old upscaled
+      // 480x672 raster could only manage adjacent luma steps of 2/1/0/1 here;
+      // vector rasterization keeps the full color separation at every scale.
+      for (final (label, size, dpr) in <(String, Size, double)>[
+        ('360x780@3', const Size(360, 780), 3),
+        ('1024x1366@2', const Size(1024, 1366), 2),
+        ('1600x1000@2', const Size(1600, 1000), 2),
+      ]) {
+        tester.view.physicalSize = Size(size.width * dpr, size.height * dpr);
+        tester.view.devicePixelRatio = dpr;
         await tester.pumpWidget(
           _stage(
-            ForYouWeatherScene(
-              from: kind,
-              to: ForYouWeatherKind.study,
-              page: const AlwaysStoppedAnimation(.5),
+            const ForYouWeatherScene(
+              from: ForYouWeatherKind.study,
               reduceMotion: true,
             ),
-            size: const Size(620, 560),
-            pixelRatio: 5,
+            size: size,
+            pixelRatio: dpr,
           ),
         );
-        final cache = ForYouWeatherScene.debugBackdropCache;
-        expect(cache.mostRecentWidth, lessThanOrEqualTo(2304));
-        expect(cache.mostRecentHeight, lessThanOrEqualTo(2304));
-        expect(cache.entries, lessThanOrEqualTo(8));
-        expect(cache.pixels, lessThanOrEqualTo(8 * 1024 * 1024));
+        final pixels = await _pixels(tester, pixelRatio: dpr);
+        final widthPx = (size.width * dpr).round();
+        final heightPx = (size.height * dpr).round();
+        final edgeX = 360 / 480 * widthPx;
+        final y = (310 / 672 * heightPx).round().clamp(0, heightPx - 1);
+        var maxStep = 0.0;
+        for (var x = (edgeX - 8).round(); x < (edgeX + 8).round(); x++) {
+          if (x < 1 || x >= widthPx - 1) continue;
+          final step =
+              (_luma(pixels, widthPx, x + 1, y) - _luma(pixels, widthPx, x, y))
+                  .abs();
+          if (step > maxStep) maxStep = step;
+        }
+        // Broad samples at artboard x = 356 and x = 364, clear of antialiasing
+        // and of any frame stroke.
+        final leftX = (356 / 480 * widthPx).round().clamp(0, widthPx - 1);
+        final rightX = (364 / 480 * widthPx).round().clamp(0, widthPx - 1);
+        final contrast =
+            (_luma(pixels, widthPx, leftX, y) -
+                    _luma(pixels, widthPx, rightX, y))
+                .abs();
+        stepValues.add(maxStep);
+        contrastValues.add(contrast);
+        debugPrint(
+          'edge $label: max adjacent step ${maxStep.toStringAsFixed(1)}, '
+          'broad contrast ${contrast.toStringAsFixed(1)}',
+        );
+        expect(maxStep, greaterThan(16), reason: label);
+        expect(contrast, greaterThan(24), reason: label);
       }
-      final capped = ForYouWeatherScene.debugBackdropCache;
-      expect(capped.entries, 2);
-      expect(
-        capped.pixels,
-        2 * capped.mostRecentWidth * capped.mostRecentHeight,
-      );
+      double spread(List<double> values) =>
+          values.reduce((a, b) => a > b ? a : b) -
+          values.reduce((a, b) => a < b ? a : b);
+      expect(spread(stepValues), lessThan(14), reason: 'adjacent steps');
+      expect(spread(contrastValues), lessThan(14), reason: 'broad contrast');
       await tester.pumpWidget(const SizedBox.shrink());
-      expect(ForYouWeatherScene.debugBackdropCache.entries, 0);
-      expect(ForYouWeatherScene.debugBackdropCache.pixels, 0);
     },
   );
 
