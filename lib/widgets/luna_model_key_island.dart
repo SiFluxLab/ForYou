@@ -6,9 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:foryou/services/luna_model_keys.dart';
 import 'package:foryou/services/luna_rust_bridge.dart';
 import 'package:foryou/theme/luna_theme.dart';
-import 'package:foryou/widgets/liquid_glass_surface.dart';
 import 'package:foryou/widgets/luna_cute_controls.dart';
-import 'package:foryou/widgets/luna_destructive_confirmation.dart';
+import 'package:foryou/widgets/luna_model_config_paper.dart';
 import 'package:foryou/widgets/luna_icons.dart';
 import 'package:foryou/widgets/luna_glass_motion.dart';
 import 'package:foryou/widgets/luna_text_menu.dart';
@@ -38,15 +37,8 @@ class LunaModelKeyIsland extends StatefulWidget {
 
 class _LunaModelKeyIslandState extends State<LunaModelKeyIsland>
     with SingleTickerProviderStateMixin {
-  TextStyle get _labelStyle => TextStyle(
-    color: LunaBackdropStyle.glassForegroundOf(context),
-    fontSize: 15,
-    fontWeight: FontWeight.w600,
-  );
-  TextStyle get _previewStyle => TextStyle(
-    color: LunaBackdropStyle.glassForegroundOf(context).withAlpha(0xBB),
-    fontSize: 14,
-  );
+  LunaPaperStyle get _paper => LunaPaperStyle.of(context);
+  TextStyle get _labelStyle => LunaDesign.rowTitle.copyWith(color: _paper.ink);
 
   late final AnimationController _motion;
   final _keyFocus = FocusNode();
@@ -63,7 +55,6 @@ class _LunaModelKeyIslandState extends State<LunaModelKeyIsland>
   void initState() {
     super.initState();
     _motion = AnimationController(vsync: this)
-      ..addListener(LiquidGlassFastMotion.notifyLayoutShift)
       ..addStatusListener(_releaseClosedMenu);
     unawaited(_load());
   }
@@ -85,7 +76,6 @@ class _LunaModelKeyIslandState extends State<LunaModelKeyIsland>
   void dispose() {
     _keyFocus.dispose();
     _motion
-      ..removeListener(LiquidGlassFastMotion.notifyLayoutShift)
       ..removeStatusListener(_releaseClosedMenu)
       ..dispose();
     super.dispose();
@@ -156,7 +146,7 @@ class _LunaModelKeyIslandState extends State<LunaModelKeyIsland>
   );
 
   Future<void> _confirmRemove(LunaModelKeySelection keys, int index) async {
-    final confirmed = await showLunaDestructiveConfirmation(
+    final confirmed = await confirmModelPaperRemoval(
       context,
       title: '删除此密钥？',
       confirmLabel: '删除',
@@ -177,80 +167,50 @@ class _LunaModelKeyIslandState extends State<LunaModelKeyIsland>
   Widget _choice(LunaModelKeySelection keys, int? index) {
     final selected = keys.activeIndex == index;
     final preview = index == null ? '复用文本密钥' : keys.previews[index];
-    return SizedBox(
-      height: 48,
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              selected: selected,
-              button: true,
-              child: InkWell(
-                onTap: _editable
-                    ? () => _select(index == null ? null : keys.slotIds[index])
-                    : null,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          preview,
-                          style: selected ? _labelStyle : _previewStyle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      SizedBox.square(
-                        dimension: 16,
-                        child: selected
-                            ? LunaGlyph.check(
-                                size: 16,
-                                color: LunaBackdropStyle.glassForegroundOf(
-                                  context,
-                                ),
-                              )
-                            : null,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+    return Row(
+      children: [
+        Expanded(
+          child: ModelPaperRow(
+            title: preview,
+            selected: selected,
+            showChevron: false,
+            trailing: selected
+                ? (color) => LunaGlyph.check(size: 16, color: color)
+                : null,
+            onTap: _editable
+                ? () => _select(index == null ? null : keys.slotIds[index])
+                : null,
           ),
-          if (index != null)
-            IconButton(
-              tooltip: '删除密钥',
-              onPressed: _editable ? () => _confirmRemove(keys, index) : null,
-              icon: LunaGlyph.trash(
-                size: 16,
-                color: LunaBackdropStyle.glassForegroundOf(context)
-                    .withAlpha(0x88),
-              ),
-            )
-          else
-            const SizedBox(width: 48),
-        ],
-      ),
+        ),
+        if (index != null)
+          ModelPaperIconButton(
+            tooltip: '删除密钥',
+            onPressed: _editable ? () => _confirmRemove(keys, index) : null,
+            icon: (color) => LunaGlyph.trash(size: 16, color: color),
+          )
+        else
+          const SizedBox(width: 48),
+      ],
     );
   }
 
   Widget _menu(LunaModelKeySelection? keys) {
     final rows = (keys?.previews.length ?? 0) + (_isImage ? 1 : 0);
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final maxVisibleHeight =
+        math.max(52.0, 24 + 42 * scale) * math.min(rows, 4);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const LunaGlassCardDivider(),
+        const ModelPaperRule(),
         if (keys != null && rows != 0)
-          SizedBox(
-            height: math.min(rows, 4) * 48.0,
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxVisibleHeight),
             child: ListView.builder(
               primary: false,
+              shrinkWrap: true,
               padding: EdgeInsets.zero,
-              itemExtent: 48,
-              physics: rows > 4
-                  ? const BouncingScrollPhysics()
-                  : const NeverScrollableScrollPhysics(),
+              physics: const BouncingScrollPhysics(),
               itemCount: rows,
               itemBuilder: (context, index) => _choice(
                 keys,
@@ -258,9 +218,9 @@ class _LunaModelKeyIslandState extends State<LunaModelKeyIsland>
               ),
             ),
           ),
-        if (keys != null && rows != 0) const LunaGlassCardDivider(),
+        if (keys != null && rows != 0) const ModelPaperRule(),
         Padding(
-          padding: const EdgeInsets.only(left: 18, right: 4, bottom: 3),
+          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
           child: Row(
             children: [
               Expanded(
@@ -275,42 +235,28 @@ class _LunaModelKeyIslandState extends State<LunaModelKeyIsland>
                   enableSuggestions: false,
                   textInputAction: TextInputAction.done,
                   style: _labelStyle,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    hintText: '输入新密钥',
-                    hintStyle: _previewStyle,
-                  ),
+                  cursorColor: _paper.accent,
+                  decoration: modelPaperInputDecoration(context, hint: '输入新密钥'),
                   onSubmitted: (_) => _save(),
                 ),
               ),
-              IconButton(
+              ModelPaperIconButton(
                 tooltip: _obscure ? '显示密钥' : '隐藏密钥',
                 onPressed: _editable
                     ? () => setState(() => _obscure = !_obscure)
                     : null,
-                icon: LunaGlyph.eye(
-                  size: 17,
-                  obscured: _obscure,
-                  color: LunaBackdropStyle.glassForegroundOf(context)
-                      .withAlpha(0x99),
-                ),
+                icon: (color) =>
+                    LunaGlyph.eye(size: 17, obscured: _obscure, color: color),
               ),
               ValueListenableBuilder<TextEditingValue>(
                 valueListenable: widget.controller,
-                builder: (context, value, _) => IconButton(
-                  key: LunaModelKeyIsland.saveKey,
+                builder: (context, value, _) => ModelPaperIconButton(
+                  buttonKey: LunaModelKeyIsland.saveKey,
                   tooltip: '保存密钥',
                   onPressed: _editable && value.text.trim().isNotEmpty
                       ? _save
                       : null,
-                  icon: LunaGlyph.plus(
-                    size: 17,
-                    color: _editable && value.text.trim().isNotEmpty
-                        ? LunaBackdropStyle.glassForegroundOf(context)
-                        : LunaBackdropStyle.glassForegroundOf(context)
-                              .withAlpha(0x60),
-                  ),
+                  icon: (color) => LunaGlyph.plus(size: 17, color: color),
                 ),
               ),
             ],
@@ -332,52 +278,40 @@ class _LunaModelKeyIslandState extends State<LunaModelKeyIsland>
           (_, true) => '读取失败',
           _ => _isImage ? '复用文本密钥' : '未设置',
         };
-        return LiquidGlassTransformScope(
-          repaint: _motion,
-          isFastTransition: () => _motion.isAnimating,
-          child: LiquidGlassCard(
-            borderRadius: 26,
-            rimIntensity: .65,
-            frostStrength: .39,
-            rimAngleRad: -.24,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  height: 52,
-                  child: Semantics(
-                    expanded: _open,
-                    child: LunaSettingsRow(
-                      rowKey: LunaModelKeyIsland.toggleKey,
-                      icon: (color) => LunaGlyph.key(size: 19, color: color),
-                      title: 'API 密钥',
-                      trailingText: preview,
-                      verticalPadding: 0,
-                      chevronProgress: _motion,
-                      onTap: _editable
-                          ? () {
-                              HapticFeedback.selectionClick();
-                              _expand(!_open);
-                            }
-                          : null,
+        return LunaPaperCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Semantics(
+                expanded: _open,
+                child: ModelPaperRow(
+                  rowKey: LunaModelKeyIsland.toggleKey,
+                  icon: (color) => LunaGlyph.key(color: color),
+                  title: 'API 密钥',
+                  menuValue: preview,
+                  chevronTurns: _motion.drive(Tween(begin: 0.0, end: .25)),
+                  onTap: _editable
+                      ? () {
+                          HapticFeedback.selectionClick();
+                          _expand(!_open);
+                        }
+                      : null,
+                ),
+              ),
+              if (_open || !_motion.isDismissed)
+                SizeTransition(
+                  sizeFactor: _motion,
+                  alignment: Alignment.topCenter,
+                  child: ExcludeSemantics(
+                    excluding: !_open,
+                    child: IgnorePointer(
+                      ignoring: !_open,
+                      child: RepaintBoundary(child: _menu(keys)),
                     ),
                   ),
                 ),
-                if (_open || !_motion.isDismissed)
-                  SizeTransition(
-                    sizeFactor: _motion,
-                    alignment: Alignment.topCenter,
-                    child: ExcludeSemantics(
-                      excluding: !_open,
-                      child: IgnorePointer(
-                        ignoring: !_open,
-                        child: RepaintBoundary(child: _menu(keys)),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            ],
           ),
         );
       },

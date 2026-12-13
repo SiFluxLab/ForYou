@@ -9,6 +9,7 @@ import 'package:foryou/services/luna_rust_bridge.dart';
 import 'package:foryou/src/rust/api/provider_config.dart';
 import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/luna_cute_controls.dart';
+import 'package:foryou/widgets/luna_model_config_paper.dart';
 
 ModelCatalogEntry _model(String id, [String name = '']) => ModelCatalogEntry(
   id: id,
@@ -41,7 +42,124 @@ Future<void> _onPhone(WidgetTester tester, Widget screen) async {
   await tester.pumpAndSettle();
 }
 
+void _setPaperCanvas(Color color) {
+  final appearance = LunaRustBridge.appearanceConfig;
+  final previous = appearance.value;
+  addTearDown(() => appearance.value = previous);
+  appearance.value = AppearanceConfigDto(
+    presetId: previous.presetId,
+    accentColor: previous.accentColor,
+    chatBgColor: previous.chatBgColor,
+    chatBgImagePath: previous.chatBgImagePath,
+    settingsBgColor: color.toARGB32(),
+    settingsBgImagePath: '',
+    userBubbleColor: previous.userBubbleColor,
+    aiBubbleColor: previous.aiBubbleColor,
+  );
+}
+
 void main() {
+  for (final (size, scale, canvas) in [
+    (const Size(300, 660), 1.8, LunaColors.defaultBackground),
+    (const Size(1280, 900), 1.0, LunaColors.nightCanvas),
+  ]) {
+    testWidgets('model paper fits $size at ${scale}x on $canvas', (
+      tester,
+    ) async {
+      _setPaperCanvas(canvas);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final card = LunaRustBridge.activeCharacterCard.id;
+      final provider = LunaRustBridge.textModelFor(card);
+      final saved = provider.value;
+      addTearDown(() => provider.value = saved);
+      final longId =
+          'examples/${List.filled(4, 'long-model-identifier/').join()}v1';
+      provider.value = ProviderConfigDto(
+        protocol: ApiProtocol.openAiCompatible,
+        baseUrl: 'https://saved.example/v1',
+        primaryModel: longId,
+        models: [_model(longId), _model('alternative', '另一个模型')],
+        hasApiKey: false,
+        apiKeyPreview: '',
+        contextLength: 262144,
+        contextThreshold: 209715,
+        reasoningEffort: ReasoningEffort.off,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildLunaTheme(
+            brightness: LunaColors.isLight(canvas)
+                ? Brightness.light
+                : Brightness.dark,
+          ),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: CustomizeScreen(cardId: card),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final entry = find.byKey(CustomizeScreen.textModelEntryKey);
+      final hubCard = find.ancestor(
+        of: entry,
+        matching: find.byType(LunaPaperCard),
+      );
+      expect(hubCard, findsOneWidget);
+      expect(tester.getCenter(hubCard).dx, closeTo(size.width / 2, 1));
+      expect(tester.getSize(hubCard).width, lessThan(size.width));
+      final paper = LunaPaperStyle.of(tester.element(entry));
+      expect(LunaColors.isLight(paper.fill), LunaColors.isLight(canvas));
+      final modelSubtitle = tester.widget<Text>(find.text(longId));
+      expect(modelSubtitle.style?.color, paper.muted);
+      expect(modelSubtitle.maxLines, isNull);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.byKey(CustomizeScreen.textScreenKey), findsOneWidget);
+      final protocols = find.byWidgetPredicate(
+        (widget) =>
+            widget is ModelConfigSegment && widget.labels.contains('Anthropic'),
+      );
+      await tester.scrollUntilVisible(
+        protocols,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(protocols);
+      await tester.pumpAndSettle();
+      final openAi = tester.getCenter(find.text('OpenAI'));
+      final gemini = tester.getCenter(find.text('Gemini'));
+      if (size.width < 400) {
+        expect(gemini.dy, greaterThan(openAi.dy));
+      } else {
+        expect(gemini.dy, closeTo(openAi.dy, 1));
+      }
+      final url = tester.widget<TextField>(
+        find.byKey(CustomizeScreen.baseUrlFieldKey),
+      );
+      expect(url.decoration?.focusedBorder, isA<OutlineInputBorder>());
+      final picker = find.byKey(CustomizeScreen.primaryModelRowKey);
+      tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView))
+          .controller!
+          .jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(picker.hitTestable(), findsOneWidget);
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(LunaModelPicker.searchKey).hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.byKey(LunaModelPicker.currentKey), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'full catalog scrolls while search, refresh and add remain visible',
     (tester) async {
@@ -278,19 +396,24 @@ void main() {
       await Scrollable.ensureVisible(tester.element(effort), alignment: .45);
       await tester.tap(effort);
       await tester.pumpAndSettle();
-      expect(find.byType(ListTile), findsExactly(6));
-      for (final option in tester.widgetList<ListTile>(find.byType(ListTile))) {
-        expect(option.subtitle, isA<Text>());
+      final dialog = find.byType(ModelPaperDialog);
+      final rows = find.descendant(
+        of: dialog,
+        matching: find.byType(ModelPaperRow),
+      );
+      expect(rows, findsExactly(6));
+      for (final option in tester.widgetList<ModelPaperRow>(rows)) {
+        expect(option.subtitle, isNotEmpty);
       }
       expect(
-        tester
-            .widgetList<ListTile>(find.byType(ListTile))
-            .where((tile) => tile.selected),
+        tester.widgetList<ModelPaperRow>(rows).where((row) => row.selected),
         hasLength(1),
       );
-      await tester.tap(find.text('取消'));
+      final cancel = find.text('取消');
+      await tester.ensureVisible(cancel);
+      await tester.tap(cancel);
       await tester.pumpAndSettle();
-      expect(find.byType(LunaSlidingLiquidSegment), findsWidgets);
+      expect(find.byType(ModelConfigSegment), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );

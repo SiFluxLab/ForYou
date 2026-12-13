@@ -2,14 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'package:foryou/services/luna_rust_bridge.dart';
 import 'package:foryou/src/rust/api/provider_config.dart';
 import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/theme/luna_responsive.dart';
 import 'package:foryou/widgets/luna_cute_controls.dart';
-import 'package:foryou/widgets/luna_destructive_confirmation.dart';
 import 'package:foryou/widgets/luna_glass_motion.dart';
 import 'package:foryou/widgets/luna_icons.dart';
+import 'package:foryou/widgets/luna_model_config_paper.dart';
 import 'package:foryou/widgets/luna_page_route.dart';
 import 'package:foryou/widgets/luna_text_menu.dart';
 
@@ -94,6 +93,7 @@ class LunaModelPicker extends StatefulWidget {
 
 class _LunaModelPickerState extends State<LunaModelPicker> {
   final _search = TextEditingController();
+  final _toolbarKey = GlobalKey();
   final _scroll = ScrollController();
   bool _confirmingDelete = false;
 
@@ -114,8 +114,8 @@ class _LunaModelPickerState extends State<LunaModelPicker> {
     var input = '';
     final added = await showLunaGlassPopup<String>(
       context,
-      builder: (context) => AlertDialog(
-        title: Text(widget.manualTitle),
+      builder: (context) => ModelPaperDialog(
+        title: widget.manualTitle,
         content: TextField(
           key: LunaModelPicker.manualIdKey,
           contextMenuBuilder: buildLunaTextMenu,
@@ -123,18 +123,22 @@ class _LunaModelPickerState extends State<LunaModelPicker> {
           autocorrect: false,
           enableSuggestions: false,
           textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(hintText: '模型 ID'),
+          style: LunaDesign.body.copyWith(
+            color: LunaPaperStyle.of(context).ink,
+          ),
+          decoration: modelPaperInputDecoration(context, hint: '模型 ID'),
           onChanged: (value) => input = value,
           onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
         ),
         actions: [
-          TextButton(
+          ModelPaperAction(
+            label: '取消',
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
           ),
-          TextButton(
+          ModelPaperAction(
+            label: '添加',
+            tone: ModelPaperActionTone.primary,
             onPressed: () => Navigator.of(context).pop(input.trim()),
-            child: const Text('添加'),
           ),
         ],
       ),
@@ -154,7 +158,7 @@ class _LunaModelPickerState extends State<LunaModelPicker> {
     _confirmingDelete = true;
     try {
       FocusManager.instance.primaryFocus?.unfocus();
-      final confirmed = await showLunaDestructiveConfirmation(
+      final confirmed = await confirmModelPaperRemoval(
         context,
         title: '移除模型？',
         message: selected ? '$id\n同时清除当前模型选择。' : id,
@@ -172,139 +176,103 @@ class _LunaModelPickerState extends State<LunaModelPicker> {
     required String name,
     required bool selected,
     required bool enabled,
-    required Color accent,
-  }) {
-    final paper = LunaPaperStyle.of(context);
-    return Row(
-      key: selected ? LunaModelPicker.currentKey : null,
-      children: [
-        Expanded(
-          child: Semantics(
-            selected: selected,
-            child: InkWell(
-              onTap: enabled ? () => Navigator.of(context).pop(id) : null,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 11, 6, 11),
-                child: Row(
-                  spacing: 10,
-                  children: [
-                    if (selected)
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: accent,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(4),
-                          child: LunaGlyph.check(
-                            size: 13,
-                            color: LunaColors.onFill(accent),
-                          ),
-                        ),
-                      ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (selected)
-                            Text(
-                              '当前模型',
-                              style: TextStyle(
-                                color: paper.muted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          Text(
-                            name,
-                            style: TextStyle(
-                              color: paper.ink,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          if (name != id)
-                            Text(
-                              id,
-                              style: TextStyle(
-                                color: paper.muted,
-                                fontSize: 13,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+  }) => Row(
+    key: selected ? LunaModelPicker.currentKey : null,
+    children: [
+      Expanded(
+        child: ModelPaperRow(
+          title: name,
+          subtitle: name == id ? null : id,
+          icon: selected
+              ? (color) => LunaGlyph.check(color: color)
+              : (color) => LunaGlyph.catalog(size: 18, color: color),
+          selected: selected,
+          highlight: selected,
+          showChevron: false,
+          onTap: enabled ? () => Navigator.of(context).pop(id) : null,
         ),
-        IconButton(
+      ),
+      Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: ModelPaperIconButton(
           tooltip: '移除 $id',
           onPressed: enabled
               ? () => _confirmDelete(id, selected: selected)
               : null,
-          icon: LunaGlyph.trash(size: 17, color: paper.muted),
+          icon: (color) => LunaGlyph.trash(size: 17, color: color),
         ),
-      ],
+      ),
+    ],
+  );
+
+  Widget _toolbar(BuildContext context, ModelPickerData data) {
+    final paper = LunaPaperStyle.of(context);
+    return LunaPaperCard(
+      key: _toolbarKey,
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: LunaDesign.itemGap,
+        children: [
+          ModelConfigField(
+            fieldKey: LunaModelPicker.searchKey,
+            controller: _search,
+            hint: '搜索模型名称或 ID',
+            semanticsLabel: '搜索模型',
+            onChanged: (_) => _searchChanged(),
+            prefixIcon: Center(
+              widthFactor: 1,
+              child: LunaGlyph.search(size: 18, color: paper.muted),
+            ),
+            suffixIcon: _search.text.isEmpty
+                ? null
+                : ModelPaperIconButton(
+                    tooltip: '清空搜索',
+                    icon: (color) => LunaGlyph.close(size: 16, color: color),
+                    onPressed: () {
+                      _search.clear();
+                      _searchChanged();
+                    },
+                  ),
+          ),
+          Wrap(
+            spacing: LunaDesign.itemGap,
+            runSpacing: 4,
+            children: [
+              ModelPaperAction(
+                buttonKey: LunaModelPicker.fetchKey,
+                icon: (color) => LunaGlyph.refresh(size: 17, color: color),
+                label: data.fetching ? '刷新中…' : '刷新模型',
+                tone: ModelPaperActionTone.outlined,
+                onPressed: data.busy
+                    ? null
+                    : () {
+                        if (_scroll.hasClients) _scroll.jumpTo(0);
+                        widget.onFetch();
+                      },
+              ),
+              ModelPaperAction(
+                buttonKey: LunaModelPicker.addKey,
+                icon: (color) => LunaGlyph.plus(size: 17, color: color),
+                label: '手动添加',
+                onPressed: data.busy ? null : _add,
+              ),
+            ],
+          ),
+          if (data.fetching)
+            LinearProgressIndicator(
+              semanticsLabel: '正在刷新模型',
+              color: paper.accent,
+              backgroundColor: paper.border,
+              borderRadius: BorderRadius.circular(4),
+              minHeight: 3,
+            ),
+        ],
+      ),
     );
   }
 
-  Widget _toolbar(ModelPickerData data) => LunaPaperCard(
-    padding: const EdgeInsets.all(12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        ModelConfigField(
-          fieldKey: LunaModelPicker.searchKey,
-          controller: _search,
-          hint: '搜索模型名称或 ID',
-          onChanged: (_) => _searchChanged(),
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: _search.text.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: '清空搜索',
-                  icon: const Icon(Icons.close),
-                  onPressed: () {
-                    _search.clear();
-                    _searchChanged();
-                  },
-                ),
-        ),
-        Wrap(
-          spacing: 8,
-          children: [
-            TextButton.icon(
-              key: LunaModelPicker.fetchKey,
-              icon: const Icon(Icons.refresh),
-              label: Text(data.fetching ? '刷新中…' : '刷新模型'),
-              onPressed: data.busy
-                  ? null
-                  : () {
-                      _scroll.jumpTo(0);
-                      widget.onFetch();
-                    },
-            ),
-            TextButton.icon(
-              key: LunaModelPicker.addKey,
-              icon: const Icon(Icons.add),
-              label: const Text('手动添加'),
-              onPressed: data.busy ? null : _add,
-            ),
-          ],
-        ),
-        if (data.fetching)
-          const LinearProgressIndicator(semanticsLabel: '正在刷新模型'),
-      ],
-    ),
-  );
-
-  List<Widget> _catalog(
-    BuildContext context,
-    ModelPickerData data,
-    Color accent,
-  ) {
+  List<Widget> _catalog(BuildContext context, ModelPickerData data) {
     final query = _search.text.trim().toLowerCase();
     final matches = [
       for (final m in data.models)
@@ -317,37 +285,33 @@ class _LunaModelPickerState extends State<LunaModelPicker> {
     final current = data.models
         .where((m) => m.id == data.primaryModel)
         .firstOrNull;
-    final pageInk = LunaBackdropStyle.pageForegroundOf(context);
+    final paper = LunaPaperStyle.of(context);
+    const corner = Radius.circular(LunaDesign.cardRadius);
     return [
       if (!data.fetching && data.refreshMessage != null)
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                data.refreshMessage!,
-                style: TextStyle(
-                  color: data.refreshFailed
-                      ? lunaSettingsErrorColor(context)
-                      : pageInk,
-                ),
-              ),
+            padding: const EdgeInsets.only(top: LunaDesign.itemGap),
+            child: ModelPaperStatus(
+              message: data.refreshMessage!,
+              tone: data.refreshFailed
+                  ? ModelPaperStatusTone.error
+                  : ModelPaperStatusTone.success,
             ),
           ),
         ),
       if (data.primaryModel.isNotEmpty)
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: LunaPaperCard(
+            padding: const EdgeInsets.only(top: LunaDesign.sectionGap),
+            child: ModelPaperGroup(
+              title: '当前模型',
               child: _row(
                 context,
                 id: data.primaryModel,
                 name: _name(data.primaryModel, current?.displayName),
                 selected: true,
                 enabled: !data.busy,
-                accent: accent,
               ),
             ),
           ),
@@ -355,41 +319,60 @@ class _LunaModelPickerState extends State<LunaModelPicker> {
       if (matches.isEmpty)
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 12),
-            child: Text(
-              data.fetching
+            padding: const EdgeInsets.only(top: LunaDesign.sectionGap),
+            child: ModelPaperStatus(
+              message: data.fetching
                   ? '正在获取模型列表…'
                   : query.isNotEmpty
                   ? '没有匹配的其他模型'
                   : data.primaryModel.isEmpty
                   ? '暂无模型。请刷新模型列表，或手动输入模型 ID。'
                   : '暂无其他模型',
-              style: TextStyle(color: pageInk),
+              icon: (color) => query.isEmpty
+                  ? LunaGlyph.catalog(size: 18, color: color)
+                  : LunaGlyph.search(size: 18, color: color),
             ),
           ),
         )
-      else
-        SliverPadding(
-          padding: const EdgeInsets.only(top: 12),
-          sliver: SliverList.separated(
-            itemCount: matches.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 6),
-            itemBuilder: (context, i) {
-              final model = matches[i];
-              return LunaPaperCard(
-                key: ValueKey(model.id),
-                child: _row(
-                  context,
-                  id: model.id,
-                  name: _name(model.id, model.displayName),
-                  selected: false,
-                  enabled: !data.busy,
-                  accent: accent,
-                ),
-              );
-            },
+      else ...[
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: LunaDesign.sectionGap),
+            child: ModelPaperSectionTitle(
+              data.primaryModel.isEmpty ? '可用模型' : '其他模型',
+            ),
           ),
         ),
+        SliverList.builder(
+          itemCount: matches.length,
+          itemBuilder: (context, i) {
+            final model = matches[i];
+            // Draw one continuous paper group while keeping the catalog lazy.
+            final radius = BorderRadius.vertical(
+              top: i == 0 ? corner : Radius.zero,
+              bottom: i == matches.length - 1 ? corner : Radius.zero,
+            );
+            return Material(
+              key: ValueKey(model.id),
+              color: paper.fill,
+              borderRadius: radius,
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  if (i > 0) const ModelPaperRule(indent: 46),
+                  _row(
+                    context,
+                    id: model.id,
+                    name: _name(model.id, model.displayName),
+                    selected: false,
+                    enabled: !data.busy,
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
     ];
   }
 
@@ -418,47 +401,46 @@ class _LunaModelPickerState extends State<LunaModelPicker> {
                     onBack: () => Navigator.of(context).maybePop(),
                   ),
                   Expanded(
-                    child: ValueListenableBuilder(
-                      valueListenable: LunaRustBridge.appearanceConfig,
-                      builder: (context, appearance, _) =>
-                          ValueListenableBuilder(
-                            valueListenable: widget.data,
-                            builder: (context, data, _) => Padding(
-                              padding: EdgeInsets.only(
-                                left: insets.left,
-                                right: insets.right,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _toolbar(data),
-                                  Expanded(
-                                    child: CustomScrollView(
-                                      controller: _scroll,
-                                      keyboardDismissBehavior:
-                                          ScrollViewKeyboardDismissBehavior
-                                              .onDrag,
-                                      slivers: [
-                                        ..._catalog(
-                                          context,
-                                          data,
-                                          Color(appearance.accentColor),
+                    child: Padding(
+                      padding: insets,
+                      child: ValueListenableBuilder(
+                        valueListenable: widget.data,
+                        builder: (context, data, _) => LayoutBuilder(
+                          builder: (context, constraints) {
+                            // Keep the toolbar fixed normally but let it scroll
+                            // in a very short window with the keyboard open.
+                            final fixedToolbar = constraints.maxHeight >= 224;
+                            final toolbar = _toolbar(context, data);
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (fixedToolbar) toolbar,
+                                Expanded(
+                                  child: CustomScrollView(
+                                    controller: _scroll,
+                                    keyboardDismissBehavior:
+                                        ScrollViewKeyboardDismissBehavior
+                                            .onDrag,
+                                    slivers: [
+                                      if (!fixedToolbar)
+                                        SliverToBoxAdapter(child: toolbar),
+                                      ..._catalog(context, data),
+                                      SliverToBoxAdapter(
+                                        child: SizedBox(
+                                          height:
+                                              24 +
+                                              MediaQuery.paddingOf(context)
+                                                  .bottom,
                                         ),
-                                        SliverToBoxAdapter(
-                                          child: SizedBox(
-                                            height:
-                                                24 +
-                                                MediaQuery.paddingOf(context)
-                                                    .bottom,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
-                            ),
-                          ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -498,109 +480,66 @@ class ModelConfigOverview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final paper = LunaPaperStyle.of(context);
     final result = this.result;
-    return LunaPaperCard(
+    return ModelPaperGroup(
+      title: '模型选择',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          InkWell(
-            key: rowKey,
+          ModelPaperRow(
+            rowKey: rowKey,
+            title: '选择模型',
+            subtitle: primaryModel.isEmpty ? '未选择模型' : primaryModel,
+            icon: (color) => LunaGlyph.sparkleStar(color: color),
             onTap: onPicker,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-              child: Row(
-                spacing: 12,
-                children: [
-                  LunaGlyph.sparkleStar(
-                    size: 22,
-                    color: LunaBackdropStyle.glassForegroundOf(context),
-                    filled: true,
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '当前模型',
-                          style: TextStyle(color: paper.muted, fontSize: 13),
-                        ),
-                        Text(
-                          primaryModel.isEmpty ? '未选择模型' : primaryModel,
-                          style: TextStyle(
-                            color: paper.ink,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          '选择模型',
-                          style: TextStyle(color: paper.accent, fontSize: 13),
-                        ),
-                      ],
-                    ),
-                  ),
-                  LunaGlyph.chevronRight(size: 16, color: paper.muted),
-                ],
-              ),
-            ),
           ),
+          const ModelPaperRule(),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Wrap(
-              spacing: 8,
+              spacing: LunaDesign.itemGap,
               runSpacing: 4,
               children: [
-                FilledButton.icon(
-                  key: testKey,
-                  onPressed: onTest,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: paper.accent,
-                    foregroundColor: LunaColors.onFill(paper.accent),
-                  ),
-                  icon: testing ? _spinner() : const Icon(Icons.bolt, size: 18),
-                  label: Text(testing ? '测试中…' : '测试连接'),
-                ),
-                TextButton.icon(
-                  key: fetchKey,
+                ModelPaperAction(
+                  buttonKey: fetchKey,
                   onPressed: onFetch,
-                  icon: fetching
-                      ? _spinner()
-                      : const Icon(Icons.refresh, size: 18),
-                  label: Text(fetching ? '获取中…' : '获取模型'),
+                  tone: ModelPaperActionTone.outlined,
+                  busy: fetching,
+                  icon: (color) => LunaGlyph.refresh(size: 17, color: color),
+                  label: fetching ? '获取中…' : '获取模型',
+                ),
+                ModelPaperAction(
+                  buttonKey: testKey,
+                  onPressed: onTest,
+                  busy: testing,
+                  icon: (color) => LunaGlyph.pulseBolt(size: 17, color: color),
+                  label: testing ? '测试中…' : '测试连接',
                 ),
               ],
             ),
           ),
           if (result != null && !testing)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  [
-                    result.message,
-                    if (result.statusCode == 401 && result.detail.isNotEmpty)
-                      result.detail,
-                    if (result.statusCode > 0) 'HTTP ${result.statusCode}',
-                  ].join('\n'),
-                  style: TextStyle(
-                    color: result.ok
-                        ? paper.ink
-                        : lunaSettingsErrorColor(context),
-                  ),
-                ),
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: ModelPaperStatus(
+                message: result.message,
+                detail: result.statusCode > 0
+                    ? [
+                        if (result.statusCode == 401 &&
+                            result.detail.isNotEmpty)
+                          result.detail,
+                        if (result.statusCode > 0) 'HTTP ${result.statusCode}',
+                      ].join('\n')
+                    : null,
+                tone: result.ok
+                    ? ModelPaperStatusTone.success
+                    : ModelPaperStatusTone.error,
               ),
             ),
         ],
       ),
     );
   }
-
-  static Widget _spinner() => const SizedBox.square(
-    dimension: 15,
-    child: CircularProgressIndicator(strokeWidth: 2),
-  );
 }
 
 class ModelConfigLabel extends StatelessWidget {
@@ -610,11 +549,7 @@ class ModelConfigLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     label,
-    style: TextStyle(
-      color: LunaPaperStyle.of(context).ink,
-      fontSize: 15,
-      fontWeight: FontWeight.w600,
-    ),
+    style: LunaDesign.rowTitle.copyWith(color: LunaPaperStyle.of(context).ink),
   );
 }
 
@@ -631,6 +566,7 @@ class ModelConfigField extends StatelessWidget {
     this.prefixIcon,
     this.suffixIcon,
     this.semanticsLabel,
+    this.invalid = false,
   });
 
   final Key fieldKey;
@@ -641,6 +577,7 @@ class ModelConfigField extends StatelessWidget {
   final int maxLines;
   final ValueChanged<String>? onChanged;
   final Widget? prefixIcon, suffixIcon;
+  final bool invalid;
 
   @override
   Widget build(BuildContext context) {
@@ -659,52 +596,113 @@ class ModelConfigField extends StatelessWidget {
         maxLines: maxLines,
         textInputAction: TextInputAction.done,
         onChanged: onChanged,
-        style: TextStyle(color: paper.ink, fontSize: 14),
-        decoration: InputDecoration(
-          filled: true,
-          fillColor: paper.ink.withValues(alpha: .06),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 12,
-          ),
-          hintText: hint,
-          hintStyle: TextStyle(color: paper.muted),
+        style: LunaDesign.body.copyWith(color: paper.ink),
+        cursorColor: paper.accent,
+        decoration: modelPaperInputDecoration(
+          context,
+          hint: hint,
           prefixIcon: prefixIcon,
           suffixIcon: suffixIcon,
+          invalid: invalid,
         ),
       ),
     );
   }
 }
 
-/// Paper group + shared sliding capsule for compact choices (2–4 options).
+/// Paper choices share a row when the labels fit; otherwise they reflow into
+/// equally sized cells without shrinking or clipping accessibility text.
 class ModelConfigSegment extends StatelessWidget {
   const ModelConfigSegment({
     super.key,
     required this.labels,
     required this.selectedIndex,
-    required this.accent,
     required this.onSelected,
   });
 
   final List<String> labels;
   final int selectedIndex;
-  final Color accent;
   final ValueChanged<int> onSelected;
 
   @override
-  Widget build(BuildContext context) => LunaSlidingLiquidSegment(
-    labels: labels,
-    selectedIndex: selectedIndex,
-    accent: accent,
-    onSelected: onSelected,
-    height: 44,
-    fontSize: 13,
-  );
+  Widget build(BuildContext context) {
+    final paper = LunaPaperStyle.of(context);
+    final textStyle = LunaDesign.body.copyWith(fontWeight: FontWeight.w600);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 4.0;
+        final defaultStyle = DefaultTextStyle.of(context).style;
+        final scaler = MediaQuery.textScalerOf(context);
+        var minWidth = 48.0;
+        for (final label in labels) {
+          final painter = TextPainter(
+            text: TextSpan(text: label, style: defaultStyle.merge(textStyle)),
+            textDirection: Directionality.of(context),
+            textScaler: scaler,
+          )..layout();
+          if (painter.width + 20 > minWidth) minWidth = painter.width + 20;
+          painter.dispose();
+        }
+        // Balance a 3/4-way choice into at most two columns when a single row
+        // would clip. With very large type, a one-column choice is still usable.
+        final available = constraints.maxWidth - 8;
+        final perRow = available >= labels.length * (minWidth + gap) - gap
+            ? labels.length
+            : available >= 2 * minWidth + gap
+            ? 2
+            : 1;
+        final width = (available - (perRow - 1) * gap) / perRow;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: paper.border,
+              width: LunaDesign.ruleWidth,
+            ),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (var i = 0; i < labels.length; i++)
+                  SizedBox(
+                    width: width,
+                    child: Semantics(
+                      selected: i == selectedIndex,
+                      inMutuallyExclusiveGroup: true,
+                      child: TextButton(
+                        onPressed: () => onSelected(i),
+                        style: TextButton.styleFrom(
+                          foregroundColor: i == selectedIndex
+                              ? LunaColors.onFill(paper.accent)
+                              : paper.ink,
+                          backgroundColor: i == selectedIndex
+                              ? paper.accent
+                              : Colors.transparent,
+                          textStyle: textStyle,
+                          minimumSize: const Size(0, 44),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: Text(labels[i], textAlign: TextAlign.center),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class ModelConnectionSettings extends StatelessWidget {
@@ -713,7 +711,6 @@ class ModelConnectionSettings extends StatelessWidget {
     required this.protocolLabel,
     required this.protocols,
     required this.selectedIndex,
-    required this.accent,
     required this.onSelected,
     required this.urlKey,
     required this.urlController,
@@ -724,7 +721,6 @@ class ModelConnectionSettings extends StatelessWidget {
   final String protocolLabel;
   final List<String> protocols;
   final int selectedIndex;
-  final Color accent;
   final ValueChanged<int> onSelected;
   final Key urlKey;
   final TextEditingController urlController;
@@ -732,38 +728,38 @@ class ModelConnectionSettings extends StatelessWidget {
   final EndpointValidationDto endpointCheck;
 
   @override
-  Widget build(BuildContext context) => LunaPaperCard(
-    padding: const EdgeInsets.all(16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
-      children: [
-        ModelConfigLabel(protocolLabel),
-        ModelConfigSegment(
-          labels: protocols,
-          selectedIndex: selectedIndex,
-          accent: accent,
-          onSelected: onSelected,
-        ),
-        const SizedBox(height: 2),
-        const ModelConfigLabel('API 地址'),
-        ModelConfigField(
-          fieldKey: urlKey,
-          controller: urlController,
-          hint: urlHint,
-          keyboardType: TextInputType.url,
-          maxLines: 3,
-          semanticsLabel: 'API 地址',
-        ),
-        if (!endpointCheck.isValid)
-          Text(
-            endpointCheck.errorMessage,
-            style: TextStyle(
-              color: lunaSettingsErrorColor(context),
-              fontSize: 13,
-            ),
+  Widget build(BuildContext context) => ModelPaperGroup(
+    title: '服务连接',
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: LunaDesign.itemGap,
+        children: [
+          ModelConfigLabel(protocolLabel),
+          ModelConfigSegment(
+            labels: protocols,
+            selectedIndex: selectedIndex,
+            onSelected: onSelected,
           ),
-      ],
+          const SizedBox(height: 2),
+          const ModelConfigLabel('API 地址'),
+          ModelConfigField(
+            fieldKey: urlKey,
+            controller: urlController,
+            hint: urlHint,
+            keyboardType: TextInputType.url,
+            maxLines: 3,
+            semanticsLabel: 'API 地址',
+            invalid: !endpointCheck.isValid,
+          ),
+          if (!endpointCheck.isValid)
+            ModelPaperStatus(
+              message: endpointCheck.errorMessage,
+              tone: ModelPaperStatusTone.error,
+            ),
+        ],
+      ),
     ),
   );
 }

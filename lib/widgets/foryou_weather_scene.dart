@@ -26,6 +26,13 @@ class ForYouWeatherScene extends StatefulWidget {
   @visibleForTesting
   static bool debugDisableAutomaticMotion = false;
 
+  /// Backdrop raster residency (excludes the three small effect sprites).
+  @visibleForTesting
+  static ({int entries, int pixels, int mostRecentWidth, int mostRecentHeight})
+  get debugBackdropCache =>
+      _WeatherTextures._shared?.debugBackdropCache ??
+      (entries: 0, pixels: 0, mostRecentWidth: 0, mostRecentHeight: 0);
+
   const ForYouWeatherScene({
     super.key,
     this.page,
@@ -100,6 +107,7 @@ class _ForYouWeatherSceneState extends State<ForYouWeatherScene>
   bool _tickerEnabled = true;
   bool _currentRoute = true;
   bool _systemReduced = false;
+  double _devicePixelRatio = 1;
   late AppLifecycleState? _lifecycle;
 
   bool get _inForeground =>
@@ -120,6 +128,10 @@ class _ForYouWeatherSceneState extends State<ForYouWeatherScene>
     super.didChangeDependencies();
     _tickerEnabled = TickerMode.valuesOf(context).enabled;
     _currentRoute = ModalRoute.isCurrentOf(context) ?? true;
+    _devicePixelRatio =
+        MediaQuery.maybeDevicePixelRatioOf(context) ??
+        View.maybeOf(context)?.devicePixelRatio ??
+        1;
     _systemReduced =
         (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ||
         (MediaQuery.maybeAccessibleNavigationOf(context) ?? false);
@@ -246,20 +258,24 @@ class _WeatherPainter extends CustomPainter {
     // Keep landmarks within the viewport rather than cropping a static image.
     canvas.scale(size.width / _artboard.width, size.height / _artboard.height);
     canvas.clipRect(_artboard, doAntiAlias: false);
-    if (outgoing > 0) _paintScene(canvas, blend.from, outgoing, opacity);
-    if (incoming > 0) _paintScene(canvas, blend.to, incoming, opacity);
+    final raster = _WeatherTextures.rasterSize(size, state._devicePixelRatio);
+    if (outgoing > 0) {
+      _paintScene(canvas, blend.from, raster, outgoing, opacity);
+    }
+    if (incoming > 0) _paintScene(canvas, blend.to, raster, incoming, opacity);
     canvas.restore();
   }
 
   void _paintScene(
     Canvas canvas,
     ForYouWeatherKind kind,
+    (int, int) raster,
     double alpha,
     double opacity,
   ) {
     _imagePaint.color = const Color(0xFFFFFFFF).withValues(alpha: alpha);
     final textures = state._textures!;
-    textures.backdrops[kind.index].paint(canvas, _artboard, _imagePaint);
+    textures.backdrop(kind, raster).paint(canvas, _artboard, _imagePaint);
     // At full coverage the outgoing texture remains opaque while fading in the
     // incoming one; its effect is attenuated by the incoming opaque texture.
     // For overlay mode diminish weather independently to be gentler than art.
@@ -277,36 +293,30 @@ class _WeatherPainter extends CustomPainter {
   bool shouldRepaint(covariant _WeatherPainter oldDelegate) => true;
 }
 
-/// Pre-rendered into small shared images once for all mounted scenes. Picture
-/// fallback covers platforms where raster images cannot be created synchronously.
+/// Cached raster art, with a picture fallback for renderers without toImageSync.
 class _WeatherTexture {
   _WeatherTexture(
     double width,
     double height,
     void Function(Canvas) draw, {
-    double resolution = 1,
-  }) : logicalSize = Size(width, height) {
+    (int, int)? raster,
+  }) {
+    final (widthPx, heightPx) = raster ?? (width.round(), height.round());
+    _source = Rect.fromLTWH(0, 0, widthPx.toDouble(), heightPx.toDouble());
     final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder)..scale(resolution);
-    draw(canvas);
+    draw(Canvas(recorder)..scale(widthPx / width, heightPx / height));
     final recording = recorder.endRecording();
     try {
-      final widthPx = (width * resolution).round();
-      final heightPx = (height * resolution).round();
       _image = recording.toImageSync(widthPx, heightPx);
-      _source = Rect.fromLTWH(0, 0, widthPx.toDouble(), heightPx.toDouble());
       recording.dispose();
     } on UnsupportedError {
       _picture = recording;
-      _pictureScale = resolution;
     }
   }
 
-  final Size logicalSize;
   ui.Image? _image;
   late final Rect _source;
   ui.Picture? _picture;
-  double _pictureScale = 1;
 
   void paint(Canvas canvas, Rect dst, Paint paint) {
     final image = _image;
@@ -318,10 +328,7 @@ class _WeatherTexture {
     if (paint.color.a < 1) canvas.saveLayer(dst, paint);
     canvas.save();
     canvas.translate(dst.left, dst.top);
-    canvas.scale(
-      dst.width / (logicalSize.width * _pictureScale),
-      dst.height / (logicalSize.height * _pictureScale),
-    );
+    canvas.scale(dst.width / _source.width, dst.height / _source.height);
     canvas.drawPicture(_picture!);
     canvas.restore();
     if (paint.color.a < 1) canvas.restore();
@@ -335,25 +342,78 @@ class _WeatherTexture {
 
 class _WeatherTextures {
   _WeatherTextures()
-    : backdrops = [
-        for (final draw in [
-          _paintStudy,
-          _paintCoast,
-          _paintGarden,
-          _paintNight,
-        ])
-          _WeatherTexture(480, 672, draw, resolution: .75),
-      ],
-      mist = _WeatherTexture(224, 52, _paintMist),
-      cloud = _WeatherTexture(242, 82, _paintCloud),
-      leaves = _WeatherTexture(174, 218, _paintLeafShadow);
+    : mist = _WeatherTexture(224, 52, _paintMist, raster: (672, 156)),
+      cloud = _WeatherTexture(242, 82, _paintCloud, raster: (726, 246)),
+      leaves = _WeatherTexture(174, 218, _paintLeafShadow, raster: (522, 654));
 
   static _WeatherTextures? _shared;
+  static const _maxPixels = 8 * 1024 * 1024; // 32 MiB at RGBA8.
+  static const _maxEntries = 8;
+  static const _maxEdge = 2304;
+  static const _bucket = 64;
+  static const _art = [_paintStudy, _paintCoast, _paintGarden, _paintNight];
   int _owners = 0;
-  final List<_WeatherTexture> backdrops;
+  int _pixels = 0;
+  final _backdrops = <(ForYouWeatherKind, (int, int)), _WeatherTexture>{};
   final _WeatherTexture mist;
   final _WeatherTexture cloud;
   final _WeatherTexture leaves;
+
+  static (int, int) rasterSize(Size size, double dpr) {
+    final scale = dpr.isFinite && dpr > 0 ? dpr : 1.0;
+    final longest = size.longestSide;
+    // Snap up to absorb small layout changes; preserve a pair of entries for
+    // swiping even on large square displays (the worst case for area).
+    final cap = math.min(
+      scale,
+      math.min(_maxEdge, 2048 / math.sqrt(size.shortestSide / longest)) /
+          longest,
+    );
+    int bucket(double extent) =>
+        math.max(1, (extent * cap / _bucket).ceil()) * _bucket;
+    var width = bucket(size.width);
+    var height = bucket(size.height);
+    while (width * height > _maxPixels ~/ 2) {
+      if (width > height) {
+        width -= _bucket;
+      } else {
+        height -= _bucket;
+      }
+    }
+    return (width, height);
+  }
+
+  _WeatherTexture backdrop(ForYouWeatherKind kind, (int, int) size) {
+    final key = (kind, size);
+    final hit = _backdrops.remove(key);
+    if (hit != null) return _backdrops[key] = hit;
+    final (width, height) = size;
+    final pixels = width * height;
+    while (_pixels + pixels > _maxPixels || _backdrops.length >= _maxEntries) {
+      final oldest = _backdrops.keys.first;
+      _backdrops.remove(oldest)!.dispose();
+      _pixels -= oldest.$2.$1 * oldest.$2.$2;
+    }
+    final texture = _WeatherTexture(_artboard.width, _artboard.height, (c) {
+      _art[kind.index](c);
+      _paintLegibility(c, kind);
+    }, raster: size);
+    _pixels += pixels;
+    return _backdrops[key] = texture;
+  }
+
+  ({int entries, int pixels, int mostRecentWidth, int mostRecentHeight})
+  get debugBackdropCache {
+    final (width, height) = _backdrops.isEmpty
+        ? (0, 0)
+        : _backdrops.keys.last.$2;
+    return (
+      entries: _backdrops.length,
+      pixels: _pixels,
+      mostRecentWidth: width,
+      mostRecentHeight: height,
+    );
+  }
 
   static _WeatherTextures acquire() {
     final textures = _shared ??= _WeatherTextures();
@@ -364,7 +424,7 @@ class _WeatherTextures {
   void release() {
     if (--_owners > 0) return;
     _shared = null;
-    for (final texture in [...backdrops, mist, cloud, leaves]) {
+    for (final texture in [..._backdrops.values, mist, cloud, leaves]) {
       texture.dispose();
     }
   }
@@ -575,9 +635,9 @@ class _Effects {
       canvas,
       textures.cloud,
       Rect.fromLTWH(
-        159 + drift * 198,
-        104 + math.sin(time * .12) * 10,
-        421,
+        138 + drift * 230,
+        84 + math.sin(time * .12) * 10,
+        390,
         101,
       ),
       alpha * .94,
@@ -677,208 +737,245 @@ void _stroke(Canvas c, _XY a, _XY b, Color color, double width) {
   );
 }
 
-void _speckle(Canvas c, int seed, int count, Color color) {
-  final rng = math.Random(seed);
-  final points = Float32List(count * 2);
-  for (var i = 0; i < points.length; i += 2) {
-    points[i] = rng.nextDouble() * 480;
-    points[i + 1] = rng.nextDouble() * 672;
-  }
-  c.drawRawPoints(
-    ui.PointMode.points,
-    points,
-    Paint()
-      ..color = color
-      ..strokeWidth = 1.4,
+// Keep the wordmark and the bottom text/Dock outside the bright focal areas.
+// This is baked into the opaque backdrop, not a filter over UI or wallpaper.
+void _paintLegibility(Canvas c, ForYouWeatherKind kind) {
+  final ink = switch (kind) {
+    ForYouWeatherKind.study => const Color(0xFF201720),
+    ForYouWeatherKind.coast => const Color(0xFF111F32),
+    ForYouWeatherKind.rainGarden => const Color(0xFF122823),
+    ForYouWeatherKind.nightLetter => const Color(0xFF161324),
+  };
+  _base(
+    c,
+    [
+      ink.withValues(alpha: .72),
+      ink.withValues(alpha: .62),
+      ink.withValues(alpha: 0),
+      ink.withValues(alpha: 0),
+      ink.withValues(alpha: .42),
+      ink.withValues(alpha: .75),
+    ],
+    const [0, .12, .25, .70, .86, 1],
+  );
+}
+
+void _shade(
+  Canvas c,
+  Path shape,
+  Offset from,
+  Offset to,
+  List<Color> colors, [
+  List<double>? stops,
+]) {
+  c.drawPath(
+    shape,
+    Paint()..shader = ui.Gradient.linear(from, to, colors, stops),
   );
 }
 
 void _paintStudy(Canvas c) {
   _base(
     c,
-    const [
-      Color(0xFF352432),
-      Color(0xFF644034),
-      Color(0xFF3B2930),
-      Color(0xFF221A24),
-    ],
-    const [0, .34, .70, 1],
+    const [Color(0xFF352631), Color(0xFF724A3E), Color(0xFF3B2931)],
+    const [0, .44, 1],
   );
-  _glow(c, const Rect.fromLTWH(-140, -113, 590, 649), const Color(0xA9A75E3B));
-  _glow(c, const Rect.fromLTWH(51, 185, 509, 516), const Color(0x427B4635));
-  // Recessed panes and a wide sill crop off the top-left instead of outlining
-  // the entire wallpaper. Off-axis shafts lead away from the readable center.
-  final casing = _poly([(-20, 42), (127, 24), (143, 237), (-20, 269)]);
-  _fill(c, casing, const Color(0xFF433039));
-  final glass = _poly([(-20, 56), (113, 40), (127, 223), (-20, 254)]);
-  c.drawPath(
-    glass,
-    Paint()
-      ..shader = ui.Gradient.linear(
-        const Offset(30, 39),
-        const Offset(130, 239),
-        const [Color(0xFFC38962), Color(0xFFFBCE91), Color(0xFFAC6F51)],
-        const [0, .52, 1],
-      ),
+  // Far wall and the cool return wall give the room a clear corner.
+  _shade(
+    c,
+    _poly([(360, 0), (480, 0), (480, 604), (360, 560)]),
+    const Offset(360, 0),
+    const Offset(480, 0),
+    const [Color(0xFF473039), Color(0xFF2D2330)],
   );
-  _stroke(c, (57, 48), (71, 236), const Color(0xFF69453B), 8);
-  _stroke(c, (-13, 144), (119, 124), const Color(0xFF68463D), 9);
-  _stroke(c, (-14, 150), (120, 130), const Color(0xD6DFA474), 1.4);
-  _stroke(c, (-11, 253), (135, 225), const Color(0xFF4A3030), 8);
-  _stroke(c, (-12, 248), (134, 221), const Color(0xBCDEA176), 1.5);
+  _stroke(c, (359, 54), (359, 560), const Color(0xFF7C5245), 1.4);
+  // Long sunlight shapes with visible perspective edges, not overlapping glows.
   for (final (nodes, alpha) in <(List<_XY>, int)>[
-    ([(2, 79), (111, 51), (491, 487), (480, 656)], 84),
-    ([(75, 135), (119, 126), (479, 497), (369, 510)], 73),
-    ([(-12, 159), (67, 144), (429, 579), (328, 577)], 54),
-    ([(-13, 211), (63, 206), (354, 585), (254, 563)], 42),
+    ([(-2, 101), (116, 72), (375, 418), (329, 492)], 52),
+    ([(0, 159), (124, 137), (353, 493), (270, 539)], 38),
+    ([(1, 237), (137, 207), (332, 588), (213, 570)], 27),
   ]) {
-    final amber = Color.fromARGB(alpha, 255, 188, 113);
-    c.drawPath(
-      _poly(nodes),
-      Paint()
-        ..shader = ui.Gradient.linear(
-          const Offset(43, 109),
-          const Offset(409, 539),
-          [
-            amber,
-            amber.withValues(alpha: amber.a * .44),
-            amber.withValues(alpha: 0),
-          ],
-          const [0, .45, 1],
-        ),
-    );
+    _shade(c, _poly(nodes), const Offset(48, 101), const Offset(303, 457), [
+      Color.fromARGB(alpha, 250, 184, 114),
+      const Color(0x00FAB872),
+    ]);
   }
-  final desk = _poly([(0, 600), (159, 617), (480, 585), (480, 672), (0, 672)]);
-  c.drawPath(
-    desk,
-    Paint()
-      ..shader = ui.Gradient.linear(
-        const Offset(0, 580),
-        const Offset(0, 672),
-        const [Color(0xD64B3130), Color(0xFF201923)],
-      ),
-  );
-  _stroke(c, (143, 616), (480, 584), const Color(0x417F5543), 1.15);
-  // Narrow stack of books on the far right, below content.
+  // Near frame: three nested planes and a solid sill.
   _fill(
     c,
-    _poly([(345, 598), (422, 583), (469, 586), (389, 603)]),
-    const Color(0xFF6D4843),
+    _poly([(-20, 91), (123, 61), (144, 255), (-20, 292)]),
+    const Color(0xFF33252D),
   );
+  final glass = _poly([(-20, 103), (110, 75), (128, 242), (-20, 277)]);
+  _shade(
+    c,
+    glass,
+    const Offset(3, 83),
+    const Offset(114, 242),
+    const [Color(0xFF9A6557), Color(0xFFF0BF85), Color(0xFFC28862)],
+    const [0, .61, 1],
+  );
+  _stroke(c, (45, 93), (58, 257), const Color(0xFF754B40), 7);
+  _stroke(c, (-13, 184), (120, 155), const Color(0xFF69443D), 9);
+  _stroke(c, (-12, 179), (119, 150), const Color(0xFFCB936E), 1.6);
   _fill(
     c,
-    _poly([
-      (345, 598),
-      (389, 603),
-      (469, 586),
-      (469, 594),
-      (390, 612),
-      (344, 608),
-    ]),
-    const Color(0xFF3D2830),
+    _poly([(-20, 270), (139, 236), (154, 247), (-20, 291)]),
+    const Color(0xFF885747),
   );
-  _stroke(c, (390, 605), (464, 589), const Color(0x8AB28068), 1.7);
-  _speckle(c, 136, 2000, const Color(0x11FFD09B));
+  _stroke(c, (-9, 268), (139, 238), const Color(0xFFD59D72), 2);
+  // Wide desk separates the quiet foreground from the wall; stacked books
+  // stay at one outer edge so the ruler and dock have a calm center.
+  _shade(
+    c,
+    _poly([(0, 562), (159, 583), (480, 545), (480, 672), (0, 672)]),
+    const Offset(0, 550),
+    const Offset(0, 672),
+    const [Color(0xFF594039), Color(0xFF29202A)],
+  );
+  _stroke(c, (159, 582), (480, 545), const Color(0xFF8A6151), 1.4);
+  for (final (y, trim, deck) in [
+    (583.0, const Color(0xFF9B7966), const Color(0xFF664A4A)),
+    (568.0, const Color(0xFFC08D6C), const Color(0xFF855849)),
+  ]) {
+    _fill(
+      c,
+      _poly([(365, y), (433, y - 15), (477, y - 9), (408, y + 7)]),
+      deck,
+    );
+    _fill(
+      c,
+      _poly([
+        (365, y),
+        (408, y + 7),
+        (477, y - 9),
+        (477, y),
+        (409, y + 16),
+        (365, y + 9),
+      ]),
+      const Color(0xFF3B2A31),
+    );
+    _stroke(c, (410, y + 10), (475, y - 5), trim, 2);
+  }
 }
 
 void _paintCoast(Canvas c) {
   _base(
     c,
     const [
-      Color(0xFF233952),
-      Color(0xFF52718C),
-      Color(0xFF7699A9),
-      Color(0xFF2C5269),
-      Color(0xFF152C42),
+      Color(0xFF2D415B),
+      Color(0xFF436581),
+      Color(0xFF87A8B6),
+      Color(0xFF466F87),
+      Color(0xFF1F3C54),
     ],
-    const [0, .34, .557, .74, 1],
+    const [0, .36, .55, .67, 1],
   );
-  _glow(c, const Rect.fromLTWH(-52, 48, 525, 504), const Color(0x52B9CBDC));
-  _glow(c, const Rect.fromLTWH(63, 310, 340, 245), const Color(0x88BAD9DE));
-  // Three headlands at different scales and horizons. The shore is low and
-  // horizontal, distinct from the enclosed and diagonal book-room perspective.
+  // Separate horizon from high clouds and silhouettes. Only this narrow
+  // band holds the pale light; the central sky and lower sea stay quiet.
+  _shade(
+    c,
+    _poly([(0, 368), (480, 368), (480, 672), (0, 672)]),
+    const Offset(0, 368),
+    const Offset(0, 659),
+    const [Color(0xFF6D96A5), Color(0xFF315970), Color(0xFF20384F)],
+    const [0, .59, 1],
+  );
   final far = _poly([
-    (160, 371),
-    (233, 352),
-    (279, 341),
-    (301, 345),
-    (326, 333),
-    (346, 323),
-    (365, 321),
-    (384, 310),
-    (412, 311),
-    (437, 293),
-    (480, 286),
-    (480, 383),
-    (160, 383),
+    (155, 369),
+    (242, 347),
+    (283, 348),
+    (324, 321),
+    (344, 326),
+    (373, 303),
+    (407, 298),
+    (448, 269),
+    (480, 261),
+    (480, 369),
   ]);
-  final middle = _poly([
-    (287, 378),
-    (339, 364),
-    (373, 361),
-    (392, 352),
-    (406, 348),
-    (422, 333),
-    (436, 330),
-    (459, 308),
-    (480, 305),
-    (480, 390),
-    (316, 390),
+  _shade(c, far, const Offset(0, 279), const Offset(0, 369), const [
+    Color(0xFF4F6F87),
+    Color(0xFF6891A2),
   ]);
-  c.drawPath(
-    far,
-    Paint()
-      ..shader = ui.Gradient.linear(
-        const Offset(0, 302),
-        const Offset(0, 381),
-        const [Color(0xBC3C607B), Color(0xA0759DB0)],
-      ),
-  );
-  _fill(c, middle, const Color(0xB643687F));
   _fill(
     c,
     _poly([
-      (0, 338),
-      (23, 347),
-      (39, 361),
-      (70, 369),
-      (139, 383),
-      (81, 393),
-      (0, 396),
+      (283, 370),
+      (329, 358),
+      (363, 354),
+      (395, 332),
+      (426, 327),
+      (446, 307),
+      (480, 301),
+      (480, 383),
+      (341, 379),
     ]),
-    const Color(0xA2497186),
+    const Color(0xFF476B82),
   );
-  _glow(c, const Rect.fromLTWH(-24, 354, 535, 61), const Color(0x86ABC9CF));
-  _stroke(c, (88, 385), (381, 385), const Color(0x776E9DAB), .9);
-  final random = math.Random(44);
-  for (var i = 0; i < 67; i++) {
-    final d = random.nextDouble();
-    final y = 397 + d * d * 189;
-    final x = random.nextDouble() * 489 - 9;
-    _stroke(
-      c,
-      (x, y),
-      (x + (3 + d * 31) * random.nextDouble(), y),
-      Color.fromARGB(i % 3 == 0 ? 34 : 19, 190, 218, 228),
-      .9 + d,
-    );
+  _fill(
+    c,
+    _poly([
+      (0, 326),
+      (29, 344),
+      (44, 360),
+      (86, 369),
+      (118, 380),
+      (70, 389),
+      (0, 387),
+    ]),
+    const Color(0xFF436D84),
+  );
+  _stroke(c, (98, 373), (262, 373), const Color(0xFF9DBCC4), 1.3);
+  // Tapered bands suggest swell without fine-grain water noise.
+  for (final (x, y, w, h) in <(double, double, double, double)>[
+    (62, 399, 112, 3),
+    (179, 411, 118, 2),
+    (312, 425, 126, 4),
+    (22, 440, 117, 4),
+    (133, 463, 179, 5),
+    (331, 487, 136, 4),
+    (40, 511, 163, 5),
+    (198, 538, 153, 5),
+    (90, 574, 184, 6),
+  ]) {
+    final swell = Path()
+      ..moveTo(x, y)
+      ..quadraticBezierTo(x + w * .52, y - h, x + w, y)
+      ..quadraticBezierTo(x + w * .51, y + h, x, y)
+      ..close();
+    _fill(c, swell, const Color(0x427FAEBE));
   }
   _fill(
     c,
     _poly([
-      (0, 613),
-      (25, 602),
-      (42, 609),
-      (59, 627),
-      (91, 635),
-      (114, 650),
-      (183, 663),
-      (258, 672),
+      (0, 547),
+      (36, 567),
+      (56, 593),
+      (97, 605),
+      (126, 628),
+      (210, 664),
+      (242, 672),
       (0, 672),
     ]),
-    const Color(0xFF1E354B),
+    const Color(0xFF20364A),
   );
-  _speckle(c, 672, 1900, const Color(0x1199BECF));
+  _fill(
+    c,
+    _poly([(0, 547), (36, 567), (47, 580), (23, 578), (0, 571)]),
+    const Color(0xFF455F70),
+  );
+  _fill(
+    c,
+    _poly([
+      (480, 574),
+      (438, 585),
+      (411, 610),
+      (371, 620),
+      (331, 672),
+      (480, 672),
+    ]),
+    const Color(0xFF182D42),
+  );
 }
 
 Path _leaf(_XY base, _XY tip, double width) {
@@ -936,173 +1033,240 @@ void _branch(
 void _paintGarden(Canvas c) {
   _base(
     c,
-    const [
-      Color(0xFF213D38),
-      Color(0xFF415C49),
-      Color(0xFF3D5845),
-      Color(0xFF1A342F),
-    ],
-    const [0, .36, .63, 1],
+    const [Color(0xFF223A36), Color(0xFF607A5C), Color(0xFF344D40)],
+    const [0, .45, 1],
   );
-  _glow(c, const Rect.fromLTWH(-98, 97, 568, 562), const Color(0x8990A36A));
-  _glow(c, const Rect.fromLTWH(153, 113, 391, 404), const Color(0x546F9473));
-  // Offset, broken stone steps and a damp pool under the leaves.
+  // Pale opening between two hedges; visible trunks and banks establish the
+  // middle distance before the foreground foliage and stepping stones.
+  final hedge = Path()
+    ..moveTo(0, 202)
+    ..cubicTo(110, 158, 154, 230, 129, 304)
+    ..cubicTo(106, 374, 169, 406, 244, 439)
+    ..cubicTo(299, 440, 346, 379, 343, 304)
+    ..cubicTo(325, 207, 392, 166, 480, 182)
+    ..lineTo(480, 672)
+    ..lineTo(0, 672)
+    ..close();
+  _shade(
+    c,
+    hedge,
+    const Offset(0, 183),
+    const Offset(0, 551),
+    const [Color(0xFF425F50), Color(0xFF3F5C4B), Color(0xFF284538)],
+    const [0, .55, 1],
+  );
   _fill(
     c,
-    _poly([(0, 563), (137, 541), (267, 567), (480, 616), (480, 672), (0, 672)]),
-    const Color(0xB52C4238),
+    _poly([(33, 134), (43, 134), (55, 345), (74, 411), (44, 417), (35, 356)]),
+    const Color(0xFF324B3F),
   );
-  _glow(c, const Rect.fromLTWH(39, 526, 361, 154), const Color(0x6C99AB79));
+  _fill(
+    c,
+    _poly([
+      (414, 148),
+      (429, 145),
+      (416, 358),
+      (424, 428),
+      (393, 423),
+      (402, 353),
+    ]),
+    const Color(0xFF304B40),
+  );
+  final pool = Path()
+    ..moveTo(232, 424)
+    ..cubicTo(313, 454, 231, 478, 315, 502)
+    ..cubicTo(366, 529, 402, 518, 480, 520)
+    ..lineTo(480, 672)
+    ..lineTo(0, 672)
+    ..cubicTo(88, 585, 81, 562, 143, 528)
+    ..cubicTo(205, 491, 231, 475, 185, 444)
+    ..close();
+  _shade(
+    c,
+    pool,
+    const Offset(190, 424),
+    const Offset(310, 672),
+    const [Color(0xFF6C856A), Color(0xFF567562), Color(0xFF2C493E)],
+    const [0, .44, 1],
+  );
   for (final (coords, body, edge) in <(List<_XY>, Color, Color)>[
     (
-      [(105, 545), (192, 530), (235, 542), (203, 553), (128, 560)],
-      const Color(0xFF5C725B),
-      const Color(0xAF8A9B79),
+      [(211, 457), (245, 449), (273, 454), (271, 465), (225, 470)],
+      const Color(0xFF465F50),
+      const Color(0xFF98AB86),
     ),
     (
-      [(128, 584), (229, 562), (283, 572), (293, 583), (251, 598), (159, 601)],
-      const Color(0xFF516854),
-      const Color(0xA58BA47C),
+      [(151, 503), (205, 489), (257, 497), (248, 509), (188, 520)],
+      const Color(0xFF476052),
+      const Color(0xFF8FA482),
     ),
     (
-      [(228, 635), (339, 605), (400, 616), (425, 635), (366, 656), (258, 654)],
-      const Color(0xFF425B4E),
-      const Color(0x9E809F74),
+      [(185, 551), (258, 530), (319, 541), (303, 556), (226, 569)],
+      const Color(0xFF425D50),
+      const Color(0xFF81997A),
+    ),
+    (
+      [(231, 612), (329, 585), (401, 599), (393, 620), (286, 640)],
+      const Color(0xFF355349),
+      const Color(0xFF759075),
     ),
   ]) {
     _fill(c, _poly(coords), body);
-    _stroke(c, coords[0], coords[1], edge, 1.2);
+    _stroke(c, coords[0], coords[1], edge, 1.65);
   }
   _branch(
     c,
-    [(481, 8), (443, 48), (398, 77), (360, 95), (322, 106)],
+    [(481, 52), (443, 82), (398, 105), (360, 120), (319, 123)],
     [
-      ((443, 48), (425, -12), 17),
-      ((447, 45), (478, 107), 18),
-      ((418, 63), (395, 13), 12),
-      ((415, 66), (431, 135), 16),
-      ((390, 81), (357, 44), 11),
-      ((384, 84), (386, 143), 13),
-      ((366, 93), (319, 70), 10),
-      ((352, 97), (338, 144), 10),
-      ((331, 104), (286, 103), 10),
+      ((443, 82), (425, 29), 17),
+      ((447, 80), (478, 142), 18),
+      ((418, 95), (394, 46), 12),
+      ((415, 97), (431, 162), 16),
+      ((390, 108), (357, 69), 11),
+      ((384, 111), (386, 168), 13),
+      ((366, 117), (319, 94), 10),
+      ((352, 121), (338, 166), 10),
+      ((331, 123), (286, 119), 10),
     ],
-    const Color(0xFF20352D),
-    const Color(0x85769967),
+    const Color(0xFF1F3A31),
+    const Color(0xA6769967),
     width: 3,
   );
   _branch(
     c,
-    [(-3, 666), (35, 598), (68, 562), (88, 513)],
+    [(-3, 624), (35, 570), (70, 512), (88, 469)],
     [
-      ((35, 598), (1, 540), 17),
-      ((35, 598), (104, 604), 14),
-      ((58, 574), (35, 515), 15),
-      ((57, 574), (126, 570), 15),
-      ((77, 544), (64, 478), 12),
-      ((77, 544), (137, 520), 11),
-      ((88, 515), (109, 469), 10),
+      ((35, 570), (1, 513), 19),
+      ((35, 570), (112, 581), 18),
+      ((58, 534), (21, 470), 16),
+      ((57, 535), (124, 534), 16),
+      ((77, 496), (63, 425), 13),
+      ((77, 498), (140, 470), 12),
+      ((88, 469), (109, 421), 10),
     ],
-    const Color(0xFF1E392E),
-    const Color(0x96697E58),
-    width: 2.8,
+    const Color(0xFF1B382E),
+    const Color(0xAA7D996E),
+    width: 3.2,
   );
-  _speckle(c, 734, 3100, const Color(0x159AB384));
 }
 
 void _paintNight(Canvas c) {
   _base(
     c,
     const [
-      Color(0xFF25253D),
-      Color(0xFF3A3253),
-      Color(0xFF5D465F),
-      Color(0xFF30263F),
-      Color(0xFF211E33),
+      Color(0xFF27253F),
+      Color(0xFF464260),
+      Color(0xFF66526D),
+      Color(0xFF302840),
     ],
-    const [0, .32, .665, .85, 1],
+    const [0, .33, .64, 1],
   );
-  _glow(c, const Rect.fromLTWH(116, -10, 410, 390), const Color(0x557A6D9A));
-  _glow(c, const Rect.fromLTWH(-26, 324, 513, 244), const Color(0x63AD738D));
-  final random = math.Random(81);
-  for (var i = 0; i < 32; i++) {
-    c.drawCircle(
-      Offset(20 + random.nextDouble() * 452, 22 + random.nextDouble() * 227),
-      .40 + random.nextDouble() * .96,
-      Paint()..color = Color.fromARGB(39 + random.nextInt(87), 226, 218, 234),
-    );
+  // A small local halo sets the disk apart without washing out the sky.
+  _glow(c, const Rect.fromLTWH(266, 70, 146, 144), const Color(0x62B69EB7));
+  for (final (x, y, r) in <(double, double, double)>[
+    (121, 61, 1),
+    (179, 92, 1.7),
+    (238, 70, .9),
+    (395, 77, 1.2),
+    (440, 105, .9),
+    (270, 131, 1.2),
+    (208, 163, 1.2),
+    (442, 218, 1.1),
+    (79, 205, 1.25),
+    (149, 230, .9),
+    (387, 259, .8),
+    (269, 247, .9),
+  ]) {
+    c.drawCircle(Offset(x, y), r, Paint()..color = const Color(0xC4E0CDDC));
   }
-  _glow(c, const Rect.fromLTWH(209, 39, 258, 221), const Color(0x79D6B2C7));
-  _glow(c, const Rect.fromLTWH(271, 88, 135, 132), const Color(0x58F1CCD5));
-  const moon = Rect.fromLTWH(306.5, 118, 63, 60);
+  const moon = Rect.fromLTWH(306, 111, 64, 64);
   c.drawOval(
     moon,
     Paint()
       ..shader = ui.Gradient.linear(
-        const Offset(323, 123),
-        const Offset(363, 178),
-        const [Color(0xFFFFECD9), Color(0xFFDBC0CF)],
+        const Offset(321, 112),
+        const Offset(357, 175),
+        const [Color(0xFFFFEBD3), Color(0xFFD7BBCD)],
       ),
   );
-  _glow(c, const Rect.fromLTWH(313, 137, 32, 30), const Color(0x3A977F9F));
-  _glow(c, const Rect.fromLTWH(331, 124, 26, 31), const Color(0x27B894AC));
-  final ridge = Path()
-    ..moveTo(0, 508)
-    ..cubicTo(94, 548, 169, 525, 238, 484)
-    ..cubicTo(304, 446, 385, 443, 480, 470)
+  // Three ridges: remote cool profile, midground plum shoulder, then near
+  // land in deep violet. No speckle and no bright detail under the Dock.
+  final far = Path()
+    ..moveTo(0, 399)
+    ..lineTo(68, 367)
+    ..lineTo(133, 388)
+    ..lineTo(198, 426)
+    ..lineTo(241, 411)
+    ..lineTo(314, 359)
+    ..lineTo(374, 373)
+    ..lineTo(420, 401)
+    ..lineTo(480, 390)
     ..lineTo(480, 672)
     ..lineTo(0, 672)
     ..close();
-  _fill(c, ridge, const Color(0x9B4C3B56));
-  final nearRidge = Path()
-    ..moveTo(0, 538)
-    ..cubicTo(82, 484, 174, 563, 276, 563)
-    ..cubicTo(356, 559, 420, 523, 480, 521)
+  _shade(c, far, const Offset(0, 345), const Offset(0, 525), const [
+    Color(0xFF514761),
+    Color(0xFF4B415B),
+  ]);
+  final middle = Path()
+    ..moveTo(0, 483)
+    ..cubicTo(79, 448, 133, 416, 209, 458)
+    ..cubicTo(323, 523, 383, 454, 480, 439)
     ..lineTo(480, 672)
     ..lineTo(0, 672)
     ..close();
-  c.drawPath(
-    nearRidge,
-    Paint()
-      ..shader = ui.Gradient.linear(
-        const Offset(0, 515),
-        const Offset(0, 672),
-        const [Color(0xAA352D49), Color(0xFF211D30)],
-      ),
-  );
-  _speckle(c, 931, 1800, const Color(0x12CAA7CC));
+  _fill(c, middle, const Color(0xFF3F354F));
+  final near = Path()
+    ..moveTo(0, 506)
+    ..cubicTo(126, 512, 157, 566, 258, 555)
+    ..cubicTo(372, 531, 397, 511, 480, 529)
+    ..lineTo(480, 672)
+    ..lineTo(0, 672)
+    ..close();
+  _shade(c, near, const Offset(0, 507), const Offset(0, 672), const [
+    Color(0xFF302A44),
+    Color(0xFF262139),
+  ]);
 }
 
 void _paintMist(Canvas c) {
-  for (final (rect, color) in <(Rect, Color)>[
-    (const Rect.fromLTWH(0, 2, 224, 49), const Color(0x93B6D1D8)),
-    (const Rect.fromLTWH(9, 15, 151, 22), const Color(0x72CBDDE1)),
-    (const Rect.fromLTWH(66, 22, 151, 21), const Color(0x63BFD6DF)),
-    (const Rect.fromLTWH(100, 8, 118, 20), const Color(0x3CABC3D2)),
-  ]) {
-    _glow(c, rect, color);
-  }
+  // A narrow tapered sheet with a defined crest and feathered lower face.
+  final sheet = Path()
+    ..moveTo(0, 27)
+    ..cubicTo(53, 14, 89, 15, 117, 19)
+    ..cubicTo(159, 23, 183, 15, 224, 25)
+    ..cubicTo(179, 29, 165, 37, 112, 33)
+    ..cubicTo(64, 29, 26, 34, 0, 27)
+    ..close();
+  _shade(c, sheet, const Offset(0, 15), const Offset(0, 35), const [
+    Color(0x69C1D8DE),
+    Color(0x00C1D8DE),
+  ]);
 }
 
 void _paintCloud(Canvas c) {
-  for (final (rect, color) in <(Rect, Color)>[
-    (const Rect.fromLTWH(0, 16, 242, 65), const Color(0xCD3C3554)),
-    (const Rect.fromLTWH(54, 2, 135, 65), const Color(0xD94B3C5E)),
-    (const Rect.fromLTWH(10, 23, 150, 47), const Color(0xAC514360)),
-    (const Rect.fromLTWH(103, 26, 137, 37), const Color(0xD9504263)),
-    (const Rect.fromLTWH(36, 16, 161, 17), const Color(0x5D98849E)),
-    (const Rect.fromLTWH(19, 44, 219, 21), const Color(0x685F4F70)),
-  ]) {
-    _glow(c, rect, color);
-  }
+  final cloud = Path()
+    ..moveTo(0, 45)
+    ..cubicTo(17, 43, 31, 31, 49, 32)
+    ..cubicTo(63, 32, 69, 19, 84, 20)
+    ..cubicTo(103, 13, 112, 31, 129, 32)
+    ..cubicTo(157, 31, 163, 39, 183, 42)
+    ..cubicTo(209, 42, 227, 46, 242, 48)
+    ..cubicTo(212, 52, 200, 54, 166, 52)
+    ..cubicTo(135, 52, 123, 63, 81, 62)
+    ..cubicTo(42, 60, 33, 56, 0, 45)
+    ..close();
+  _shade(
+    c,
+    cloud,
+    const Offset(0, 24),
+    const Offset(0, 63),
+    const [Color(0xD2685C77), Color(0xE34B425F), Color(0x40473D59)],
+    const [0, .54, 1],
+  );
 }
 
 void _paintLeafShadow(Canvas c) {
-  // Bake both the soft edges and the twig, so no frame has a blur filter.
-  c.saveLayer(
-    const Rect.fromLTWH(0, 0, 174, 218),
-    Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: 2.7, sigmaY: 2.7),
-  );
   _branch(
     c,
     [(177, 19), (132, 43), (108, 75), (91, 117), (65, 155), (37, 187)],
@@ -1117,9 +1281,8 @@ void _paintLeafShadow(Canvas c) {
       ((59, 163), (64, 208), 11),
       ((39, 185), (10, 164), 9),
     ],
-    const Color(0x98243427),
-    const Color(0x00000000),
-    width: 5,
+    const Color(0xAB233D32),
+    const Color(0x656E8B68),
+    width: 3,
   );
-  c.restore();
 }

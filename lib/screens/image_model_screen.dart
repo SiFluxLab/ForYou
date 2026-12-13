@@ -5,7 +5,10 @@ import 'package:foryou/screens/model_config_controls.dart';
 import 'package:foryou/services/luna_model_keys.dart';
 import 'package:foryou/services/luna_rust_bridge.dart';
 import 'package:foryou/src/rust/api/provider_config.dart';
+import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/luna_cute_controls.dart';
+import 'package:foryou/widgets/luna_icons.dart';
+import 'package:foryou/widgets/luna_model_config_paper.dart';
 import 'package:foryou/widgets/luna_model_key_island.dart';
 
 /// Per-character image generation model configuration.
@@ -275,91 +278,81 @@ class _ImageModelConfigScreenState extends State<ImageModelConfigScreen>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      ValueListenableBuilder<AppearanceConfigDto>(
-        valueListenable: LunaRustBridge.appearanceConfig,
-        builder: (context, appearance, _) {
-          final accent = Color(appearance.accentColor);
-          final protocols = ImageModelConfigScreen.visibleProtocols;
-          final protocolIndex = protocols.indexOf(_protocol);
-          final qualities = ImageModelConfigScreen.qualities;
-          return LunaSettingsPage(
-            adaptiveGlass: true,
-            screenKey: ImageModelConfigScreen.screenKey,
-            controller: _scrollController,
-            bottomPadding: 36,
-            onBackgroundTap: () =>
-                FocusManager.instance.primaryFocus?.unfocus(),
-            header: LunaGlassPageHeader(
-              title: '生图模型',
-              backButtonKey: ImageModelConfigScreen.backButtonKey,
-              backRimAngleRad: -.28,
-              onBack: () => Navigator.of(context).maybePop(),
-              trailing: lunaSettingsSaveButton(
-                key: ImageModelConfigScreen.saveButtonKey,
-                semanticsLabel: '保存生图配置',
-                onTap: _saveConfig,
-              ),
+  Widget build(BuildContext context) {
+    final protocols = ImageModelConfigScreen.visibleProtocols;
+    final protocolIndex = protocols.indexOf(_protocol);
+    final qualities = ImageModelConfigScreen.qualities;
+    return LunaSettingsPage(
+      adaptiveGlass: true,
+      screenKey: ImageModelConfigScreen.screenKey,
+      controller: _scrollController,
+      bottomPadding: 36,
+      onBackgroundTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+      header: LunaGlassPageHeader(
+        title: '生图模型',
+        backButtonKey: ImageModelConfigScreen.backButtonKey,
+        backRimAngleRad: -.28,
+        onBack: () => Navigator.of(context).maybePop(),
+        trailing: ModelPaperIconButton(
+          buttonKey: ImageModelConfigScreen.saveButtonKey,
+          tooltip: '保存生图配置',
+          primary: true,
+          icon: (color) => LunaGlyph.check(size: 20, color: color),
+          onPressed: _saveConfig,
+        ),
+      ),
+      buildChildren: (context) => [
+        ModelConfigOverview(
+          rowKey: ImageModelConfigScreen.primaryModelRowKey,
+          fetchKey: ImageModelConfigScreen.fetchModelsButtonKey,
+          testKey: ImageModelConfigScreen.testConnectionButtonKey,
+          primaryModel: _primaryModel,
+          fetching: _isFetchingModels,
+          testing: _isTestingConnection,
+          onPicker: _openModelPicker,
+          onFetch: _busy ? null : _fetchModels,
+          onTest: _busy ? null : _testConnection,
+          result: _testResult,
+        ),
+        const SizedBox(height: LunaDesign.sectionGap),
+        ModelConnectionSettings(
+          protocolLabel: '生图协议',
+          protocols: protocols
+              .map(LunaRustBridge.imageProtocolShortLabel)
+              .toList(growable: false),
+          selectedIndex: protocolIndex < 0 ? 0 : protocolIndex,
+          onSelected: (index) => _selectProtocol(protocols[index]),
+          urlKey: ImageModelConfigScreen.baseUrlFieldKey,
+          urlController: _baseUrlController,
+          urlHint: LunaRustBridge.imageProtocolDefaultBaseUrl(_protocol),
+          endpointCheck: _endpointCheck,
+        ),
+        const SizedBox(height: LunaDesign.sectionGap),
+        LunaModelKeyIsland(
+          scope: LunaModelKeyScope.image,
+          cardId: _cardId,
+          controller: _apiKeyController,
+          fieldKey: ImageModelConfigScreen.apiKeyFieldKey,
+          enabled: !_busy,
+        ),
+        const SizedBox(height: LunaDesign.sectionGap),
+        ModelPaperGroup(
+          title: '生图质量',
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: ModelConfigSegment(
+              labels: qualities
+                  .map(LunaRustBridge.imageQualityLabel)
+                  .toList(growable: false),
+              selectedIndex: qualities.indexOf(_quality),
+              onSelected: (index) {
+                HapticFeedback.selectionClick();
+                setState(() => _quality = qualities[index]);
+              },
             ),
-            buildChildren: (context) => [
-              ModelConfigOverview(
-                rowKey: ImageModelConfigScreen.primaryModelRowKey,
-                fetchKey: ImageModelConfigScreen.fetchModelsButtonKey,
-                testKey: ImageModelConfigScreen.testConnectionButtonKey,
-                primaryModel: _primaryModel,
-                fetching: _isFetchingModels,
-                testing: _isTestingConnection,
-                onPicker: _openModelPicker,
-                onFetch: _busy ? null : _fetchModels,
-                onTest: _busy ? null : _testConnection,
-                result: _testResult,
-              ),
-              const SizedBox(height: 14),
-              ModelConnectionSettings(
-                protocolLabel: '生图协议',
-                protocols: protocols
-                    .map(LunaRustBridge.imageProtocolShortLabel)
-                    .toList(growable: false),
-                selectedIndex: protocolIndex < 0 ? 0 : protocolIndex,
-                accent: accent,
-                onSelected: (index) => _selectProtocol(protocols[index]),
-                urlKey: ImageModelConfigScreen.baseUrlFieldKey,
-                urlController: _baseUrlController,
-                urlHint: LunaRustBridge.imageProtocolDefaultBaseUrl(_protocol),
-                endpointCheck: _endpointCheck,
-              ),
-              const SizedBox(height: 14),
-              LunaModelKeyIsland(
-                scope: LunaModelKeyScope.image,
-                cardId: _cardId,
-                controller: _apiKeyController,
-                fieldKey: ImageModelConfigScreen.apiKeyFieldKey,
-                enabled: !_busy,
-              ),
-              const SizedBox(height: 14),
-              LunaPaperCard(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 10,
-                  children: [
-                    const ModelConfigLabel('生图质量'),
-                    ModelConfigSegment(
-                      labels: qualities
-                          .map(LunaRustBridge.imageQualityLabel)
-                          .toList(growable: false),
-                      selectedIndex: qualities.indexOf(_quality),
-                      accent: accent,
-                      onSelected: (index) {
-                        HapticFeedback.selectionClick();
-                        setState(() => _quality = qualities[index]);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
-      );
+          ),
+        ),
+      ],
+    );
+  }
 }

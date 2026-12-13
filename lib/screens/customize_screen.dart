@@ -9,11 +9,11 @@ import 'package:foryou/services/luna_model_keys.dart';
 import 'package:foryou/services/luna_rust_bridge.dart';
 import 'package:foryou/src/rust/api/provider_config.dart';
 import 'package:foryou/theme/luna_theme.dart';
-import 'package:foryou/widgets/liquid_glass_surface.dart';
 import 'package:foryou/widgets/luna_cute_controls.dart';
 import 'package:foryou/widgets/luna_glass_motion.dart';
 import 'package:foryou/widgets/luna_icons.dart';
 import 'package:foryou/widgets/luna_model_key_island.dart';
+import 'package:foryou/widgets/luna_model_config_paper.dart';
 import 'package:foryou/widgets/luna_page_route.dart';
 
 /// Opens the text and image model settings for one character card.
@@ -82,24 +82,14 @@ class _CustomizeHubState extends State<CustomizeScreen> {
     required Key key,
     required String title,
     required String model,
-    required Widget Function(Color) icon,
+    required ModelPaperGlyph icon,
     required Widget page,
-    required double rimAngle,
-    required double rimSpread,
-  }) => LiquidGlassCard(
-    borderRadius: 26.0,
-    rimIntensity: 0.62,
-    frostStrength: 0.38,
-    rimAngleRad: rimAngle,
-    rimSpread: rimSpread,
-    child: LunaSettingsRow(
-      rowKey: key,
-      icon: icon,
-      title: title,
-      trailingText: model.isEmpty ? '未配置' : model,
-      verticalPadding: 18,
-      onTap: () => _push(page),
-    ),
+  }) => ModelPaperRow(
+    rowKey: key,
+    icon: icon,
+    title: title,
+    subtitle: model.isEmpty ? '未配置' : model,
+    onTap: () => _push(page),
   );
 
   @override
@@ -121,24 +111,27 @@ class _CustomizeHubState extends State<CustomizeScreen> {
                 onBack: () => Navigator.of(context).maybePop(),
               ),
               buildChildren: (context) => [
-                _modelEntry(
-                  key: CustomizeScreen.textModelEntryKey,
-                  title: '文本模型',
-                  model: textCfg.primaryModel,
-                  icon: (color) => LunaGlyph.customize(size: 20, color: color),
-                  page: TextModelConfigScreen(cardId: _cardId),
-                  rimAngle: -0.36,
-                  rimSpread: -0.04,
-                ),
-                const SizedBox(height: 16.0),
-                _modelEntry(
-                  key: CustomizeScreen.imageModelEntryKey,
-                  title: '生图模型',
-                  model: imageCfg.primaryModel,
-                  icon: (color) => LunaGlyph.photo(size: 20, color: color),
-                  page: ImageModelConfigScreen(cardId: _cardId),
-                  rimAngle: 0.32,
-                  rimSpread: 0.04,
+                ModelPaperGroup(
+                  title: '模型配置',
+                  child: Column(
+                    children: [
+                      _modelEntry(
+                        key: CustomizeScreen.textModelEntryKey,
+                        title: '文本模型',
+                        model: textCfg.primaryModel,
+                        icon: (color) => LunaGlyph.customize(color: color),
+                        page: TextModelConfigScreen(cardId: _cardId),
+                      ),
+                      const ModelPaperRule(indent: 46),
+                      _modelEntry(
+                        key: CustomizeScreen.imageModelEntryKey,
+                        title: '生图模型',
+                        model: imageCfg.primaryModel,
+                        icon: (color) => LunaGlyph.photo(color: color),
+                        page: ImageModelConfigScreen(cardId: _cardId),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             );
@@ -640,33 +633,38 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
     FocusManager.instance.primaryFocus?.unfocus();
     final next = await showLunaGlassPopup<ReasoningEffort>(
       context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('思考强度'),
+      builder: (context) => ModelPaperDialog(
+        title: '思考强度',
         content: Column(
-          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('实际支持的档位和效果取决于模型与接口。'),
+            Text(
+              '实际支持的档位和效果取决于模型与接口。',
+              style: LunaDesign.body.copyWith(
+                color: LunaPaperStyle.of(context).muted,
+              ),
+            ),
             const SizedBox(height: 8),
-            for (final effort in CustomizeScreen.reasoningEfforts)
-              ListTile(
-                key: ValueKey('reasoning_${effort.name}'),
-                contentPadding: EdgeInsets.zero,
+            for (final effort in CustomizeScreen.reasoningEfforts) ...[
+              const ModelPaperRule(indent: 0, endIndent: 0),
+              ModelPaperRow(
+                rowKey: ValueKey('reasoning_${effort.name}'),
+                title: LunaRustBridge.reasoningEffortLabel(effort),
+                subtitle: _reasoningDescription(effort),
                 selected: effort == _reasoningEffort,
-                title: Text(LunaRustBridge.reasoningEffortLabel(effort)),
-                subtitle: Text(_reasoningDescription(effort)),
+                showChevron: false,
                 trailing: effort == _reasoningEffort
-                    ? const Icon(Icons.check)
+                    ? (color) => LunaGlyph.check(size: 16, color: color)
                     : null,
                 onTap: () => Navigator.pop(context, effort),
               ),
+            ],
           ],
         ),
         actions: [
-          TextButton(
+          ModelPaperAction(
+            label: '取消',
             onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
           ),
         ],
       ),
@@ -674,93 +672,82 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
     if (mounted && !_busy && next != null) await _selectReasoningEffort(next);
   }
 
-  Widget _advancedSettings(BuildContext context, Color accent) {
+  Widget _advancedSettings(BuildContext context) {
     final paper = LunaPaperStyle.of(context);
-    return LunaPaperCard(
-      padding: const EdgeInsets.all(16),
+    return ModelPaperGroup(
+      title: '高级设置',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
         children: [
-          Text('高级设置', style: TextStyle(color: paper.muted, fontSize: 13)),
-          InkWell(
-            key: CustomizeScreen.reasoningEffortKey,
+          ModelPaperRow(
+            rowKey: CustomizeScreen.reasoningEffortKey,
+            icon: (color) => LunaGlyph.thinking(color: color),
+            title: '思考强度',
+            menuValue: LunaRustBridge.reasoningEffortLabel(_reasoningEffort),
+            subtitle: _reasoningDescription(_reasoningEffort),
             onTap: _busy ? null : _chooseReasoningEffort,
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                spacing: 10,
+          ),
+          const ModelPaperRule(),
+          _contextFieldGroup(
+            children: [
+              const ModelConfigLabel('上下文长度'),
+              Text(
+                '模型可用的上下文容量（tokens）。',
+                style: LunaDesign.caption.copyWith(color: paper.muted),
+              ),
+              ModelConfigSegment(
+                labels: CustomizeScreen.contextPresets
+                    .map((preset) => preset.label)
+                    .toList(growable: false),
+                selectedIndex: CustomizeScreen.contextPresets.indexWhere(
+                  (preset) => preset.tokens == _contextLength,
+                ),
+                onSelected: (index) => _selectContextPreset(
+                  CustomizeScreen.contextPresets[index].tokens,
+                ),
+              ),
+              ModelConfigField(
+                fieldKey: CustomizeScreen.contextLengthFieldKey,
+                controller: _contextLengthController,
+                semanticsLabel: '上下文长度',
+                hint: '262144',
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              ),
+            ],
+          ),
+          const ModelPaperRule(),
+          _contextFieldGroup(
+            children: [
+              const ModelConfigLabel('上下文阈值'),
+              Text(
+                '达到该 token 数后触发上下文压缩。',
+                style: LunaDesign.caption.copyWith(color: paper.muted),
+              ),
+              ModelConfigField(
+                fieldKey: CustomizeScreen.contextThresholdFieldKey,
+                controller: _contextThresholdController,
+                semanticsLabel: '上下文阈值',
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              ),
+              Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 4,
-                      children: [
-                        const ModelConfigLabel('思考强度'),
-                        Text(
-                          LunaRustBridge.reasoningEffortLabel(_reasoningEffort),
-                          style: TextStyle(
-                            color: paper.accent,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          _reasoningDescription(_reasoningEffort),
-                          style: TextStyle(color: paper.muted),
-                        ),
-                      ],
+                  Text(
+                    '$_thresholdPercent%',
+                    style: TextStyle(
+                      color: paper.ink,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  LunaGlyph.chevronRight(color: paper.muted, size: 16),
+                  ModelPaperAction(
+                    onPressed: _resetThresholdTo80Percent,
+                    label: _thresholdFollows80Percent ? '自动跟随' : '恢复为 80%',
+                    tone: ModelPaperActionTone.outlined,
+                  ),
                 ],
-              ),
-            ),
-          ),
-          Divider(height: 1, color: paper.border),
-          const ModelConfigLabel('上下文长度'),
-          Text('模型可用的上下文容量（tokens）。', style: TextStyle(color: paper.muted)),
-          ModelConfigSegment(
-            labels: CustomizeScreen.contextPresets
-                .map((preset) => preset.label)
-                .toList(growable: false),
-            selectedIndex: CustomizeScreen.contextPresets.indexWhere(
-              (preset) => preset.tokens == _contextLength,
-            ),
-            accent: accent,
-            onSelected: (index) => _selectContextPreset(
-              CustomizeScreen.contextPresets[index].tokens,
-            ),
-          ),
-          ModelConfigField(
-            fieldKey: CustomizeScreen.contextLengthFieldKey,
-            controller: _contextLengthController,
-            semanticsLabel: '上下文长度',
-            hint: '262144',
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          ),
-          Divider(height: 1, color: paper.border),
-          const ModelConfigLabel('上下文阈值'),
-          Text('达到该 token 数后触发上下文压缩。', style: TextStyle(color: paper.muted)),
-          ModelConfigField(
-            fieldKey: CustomizeScreen.contextThresholdFieldKey,
-            controller: _contextThresholdController,
-            semanticsLabel: '上下文阈值',
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          ),
-          Wrap(
-            spacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                '$_thresholdPercent%',
-                style: TextStyle(color: paper.ink, fontWeight: FontWeight.w600),
-              ),
-              TextButton(
-                onPressed: _resetThresholdTo80Percent,
-                child: Text(_thresholdFollows80Percent ? '自动跟随' : '恢复为 80%'),
               ),
             ],
           ),
@@ -769,70 +756,71 @@ class _CustomizeScreenState extends State<TextModelConfigScreen>
     );
   }
 
+  Widget _contextFieldGroup({required List<Widget> children}) => Padding(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: LunaDesign.itemGap,
+      children: children,
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) =>
-      ValueListenableBuilder<AppearanceConfigDto>(
-        valueListenable: LunaRustBridge.appearanceConfig,
-        builder: (context, appearance, _) {
-          final accent = Color(appearance.accentColor);
-          return LunaSettingsPage(
-            adaptiveGlass: true,
-            screenKey: CustomizeScreen.textScreenKey,
-            controller: _scrollController,
-            bottomPadding: 36,
-            onBackgroundTap: () =>
-                FocusManager.instance.primaryFocus?.unfocus(),
-            header: LunaGlassPageHeader(
-              title: '文本模型',
-              backButtonKey: CustomizeScreen.textBackButtonKey,
-              backRimAngleRad: -.28,
-              onBack: () => Navigator.of(context).maybePop(),
-              trailing: lunaSettingsSaveButton(
-                key: CustomizeScreen.saveButtonKey,
-                semanticsLabel: '保存配置',
-                onTap: () => _persistCurrentConfig(),
-              ),
-            ),
-            buildChildren: (context) => [
-              ModelConfigOverview(
-                rowKey: CustomizeScreen.primaryModelRowKey,
-                fetchKey: CustomizeScreen.fetchModelsButtonKey,
-                testKey: CustomizeScreen.testConnectionButtonKey,
-                primaryModel: _primaryModel,
-                fetching: _isFetchingModels,
-                testing: _isTestingConnection,
-                onPicker: _openModelPicker,
-                onFetch: _busy ? null : _handleFetchModels,
-                onTest: _busy ? null : _handleTestConnection,
-                result: LunaRustBridge.connectionTestFor(_cardId).value,
-              ),
-              const SizedBox(height: 14),
-              ModelConnectionSettings(
-                protocolLabel: 'API 协议',
-                protocols: ApiProtocol.values
-                    .map(_shortProtocolName)
-                    .toList(growable: false),
-                selectedIndex: ApiProtocol.values.indexOf(_protocol),
-                accent: accent,
-                onSelected: (index) =>
-                    _selectProtocol(ApiProtocol.values[index]),
-                urlKey: CustomizeScreen.baseUrlFieldKey,
-                urlController: _baseUrlController,
-                urlHint: LunaRustBridge.protocolDefaultBaseUrl(_protocol),
-                endpointCheck: _endpointCheck,
-              ),
-              const SizedBox(height: 14),
-              LunaModelKeyIsland(
-                scope: LunaModelKeyScope.text,
-                cardId: _cardId,
-                controller: _apiKeyController,
-                fieldKey: CustomizeScreen.apiKeyFieldKey,
-                enabled: !_busy,
-              ),
-              const SizedBox(height: 14),
-              _advancedSettings(context, accent),
-            ],
-          );
-        },
-      );
+  Widget build(BuildContext context) => LunaSettingsPage(
+    adaptiveGlass: true,
+    screenKey: CustomizeScreen.textScreenKey,
+    controller: _scrollController,
+    bottomPadding: 36,
+    onBackgroundTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+    header: LunaGlassPageHeader(
+      title: '文本模型',
+      backButtonKey: CustomizeScreen.textBackButtonKey,
+      backRimAngleRad: -.28,
+      onBack: () => Navigator.of(context).maybePop(),
+      trailing: ModelPaperIconButton(
+        buttonKey: CustomizeScreen.saveButtonKey,
+        tooltip: '保存配置',
+        primary: true,
+        icon: (color) => LunaGlyph.check(size: 20, color: color),
+        onPressed: () => _persistCurrentConfig(),
+      ),
+    ),
+    buildChildren: (context) => [
+      ModelConfigOverview(
+        rowKey: CustomizeScreen.primaryModelRowKey,
+        fetchKey: CustomizeScreen.fetchModelsButtonKey,
+        testKey: CustomizeScreen.testConnectionButtonKey,
+        primaryModel: _primaryModel,
+        fetching: _isFetchingModels,
+        testing: _isTestingConnection,
+        onPicker: _openModelPicker,
+        onFetch: _busy ? null : _handleFetchModels,
+        onTest: _busy ? null : _handleTestConnection,
+        result: LunaRustBridge.connectionTestFor(_cardId).value,
+      ),
+      const SizedBox(height: LunaDesign.sectionGap),
+      ModelConnectionSettings(
+        protocolLabel: 'API 协议',
+        protocols: ApiProtocol.values
+            .map(_shortProtocolName)
+            .toList(growable: false),
+        selectedIndex: ApiProtocol.values.indexOf(_protocol),
+        onSelected: (index) => _selectProtocol(ApiProtocol.values[index]),
+        urlKey: CustomizeScreen.baseUrlFieldKey,
+        urlController: _baseUrlController,
+        urlHint: LunaRustBridge.protocolDefaultBaseUrl(_protocol),
+        endpointCheck: _endpointCheck,
+      ),
+      const SizedBox(height: LunaDesign.sectionGap),
+      LunaModelKeyIsland(
+        scope: LunaModelKeyScope.text,
+        cardId: _cardId,
+        controller: _apiKeyController,
+        fieldKey: CustomizeScreen.apiKeyFieldKey,
+        enabled: !_busy,
+      ),
+      const SizedBox(height: LunaDesign.sectionGap),
+      _advancedSettings(context),
+    ],
+  );
 }

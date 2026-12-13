@@ -54,16 +54,13 @@ Finder _findAiBubbles() => find.byWidgetPredicate((Widget w) {
   return key is ValueKey<String> && key.value.startsWith('luna_msg_ai_');
 });
 
-void _expectWhiteSparkle(WidgetTester tester, Key rowKey) {
+void _expectPaperInkSparkle(WidgetTester tester, Key rowKey) {
   final finder = find.descendant(
     of: find.byKey(rowKey),
     matching: _glyph(const LunaGlyph.sparkleStar()),
   );
   final sparkle = tester.widget<LunaGlyph>(finder);
-  expect(
-    sparkle.color,
-    LunaBackdropStyle.glassForegroundOf(tester.element(finder)),
-  );
+  expect(sparkle.color, LunaPaperStyle.of(tester.element(finder)).ink);
 }
 
 const List<int> _kOnePixelPng = <int>[
@@ -1105,7 +1102,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Pure black OLED canvas + 2-island Customize hub (`文本模型` & `生图模型`).
+      // The Customize hub keeps both model destinations in a paper group.
       final Scaffold hubScaffold = tester.widget<Scaffold>(
         find.byKey(CustomizeScreen.screenKey),
       );
@@ -1217,7 +1214,7 @@ void main() {
           .controller!
           .jumpTo(0);
       await tester.pumpAndSettle();
-      _expectWhiteSparkle(tester, CustomizeScreen.primaryModelRowKey);
+      _expectPaperInkSparkle(tester, CustomizeScreen.primaryModelRowKey);
       await tester.tap(modelRow);
       await tester.pumpAndSettle();
       expect(find.byKey(LunaModelPicker.panelKey), findsOneWidget);
@@ -1246,6 +1243,7 @@ void main() {
       expect(find.byKey(const ValueKey('reasoning_off')), findsOneWidget);
       expect(find.text('xhigh'), findsOneWidget);
       expect(find.text('max'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('reasoning_high')));
       await tester.tap(find.byKey(const ValueKey('reasoning_high')));
       await tester.pumpAndSettle();
 
@@ -1334,26 +1332,27 @@ void main() {
     LunaRustBridge.appearanceConfig.value = lunaDefaultAppearance;
 
     await tester.pumpWidget(
-      MaterialApp(theme: buildLunaTheme(), home: const CustomizeScreen()),
+      ValueListenableBuilder(
+        valueListenable: LunaRustBridge.appearanceConfig,
+        builder: (context, appearance, _) => MaterialApp(
+          theme: buildLunaTheme(accentColor: Color(appearance.accentColor)),
+          home: const CustomizeScreen(),
+        ),
+      ),
     );
     await tester.tap(find.byKey(CustomizeScreen.textModelEntryKey));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(CustomizeScreen.primaryModelRowKey));
     await tester.pumpAndSettle();
 
-    final panel = find.byKey(LunaModelPicker.panelKey);
-    final badge = find.descendant(
-      of: panel,
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is DecoratedBox &&
-            widget.decoration is BoxDecoration &&
-            (widget.decoration as BoxDecoration).shape == BoxShape.circle,
-      ),
+    final current = find.byKey(LunaModelPicker.currentKey);
+    final check = find.descendant(
+      of: current,
+      matching: _glyph(const LunaGlyph.check()),
     );
-    BoxDecoration badgeDecoration() =>
-        tester.widget<DecoratedBox>(badge).decoration as BoxDecoration;
-    expect(badgeDecoration().color, Color(lunaDefaultAppearance.accentColor));
+    Color? checkColor() => tester.widget<LunaGlyph>(check).color;
+    final defaultColor = checkColor();
+    expect(defaultColor, LunaPaperStyle.of(tester.element(check)).accent);
 
     LunaRustBridge.appearanceConfig.value = AppearanceConfigDto(
       presetId: lunaDefaultAppearance.presetId,
@@ -1365,14 +1364,10 @@ void main() {
       userBubbleColor: lunaDefaultAppearance.userBubbleColor,
       aiBubbleColor: lunaDefaultAppearance.aiBubbleColor,
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(badgeDecoration().color, const Color(0xFF071936));
-    final check = find.descendant(
-      of: badge,
-      matching: _glyph(const LunaGlyph.check()),
-    );
-    expect(tester.widget<LunaGlyph>(check).color, LunaColors.pureWhite);
+    expect(checkColor(), LunaPaperStyle.of(tester.element(check)).accent);
+    expect(checkColor(), isNot(defaultColor));
     await tester.tap(find.byTooltip('移除 fixture-model'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('移除'));
@@ -1675,7 +1670,7 @@ void main() {
       await tester.tap(find.byKey(CustomizeScreen.imageModelEntryKey));
       await tester.pumpAndSettle();
       expect(find.byKey(ImageModelConfigScreen.screenKey), findsOneWidget);
-      _expectWhiteSparkle(tester, ImageModelConfigScreen.primaryModelRowKey);
+      _expectPaperInkSparkle(tester, ImageModelConfigScreen.primaryModelRowKey);
       expect(find.text('生图协议'), findsOneWidget);
       expect(find.text('OpenAI'), findsOneWidget);
       expect(find.text('Gemini'), findsOneWidget);

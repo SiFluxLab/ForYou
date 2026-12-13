@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -19,21 +20,26 @@ Widget _stage(
   ForYouWeatherScene scene, {
   bool reduced = false,
   bool tickers = true,
+  double pixelRatio = 1,
+  Size size = const Size(_width * 1.0, _height * 1.0),
 }) => MediaQuery(
-  data: MediaQueryData(disableAnimations: reduced),
+  data: MediaQueryData(
+    disableAnimations: reduced,
+    devicePixelRatio: pixelRatio,
+  ),
   child: TickerMode(
     enabled: tickers,
     child: Center(
-      child: SizedBox(
-        width: _width.toDouble(),
-        height: _height.toDouble(),
-        child: scene,
-      ),
+      child: SizedBox(width: size.width, height: size.height, child: scene),
     ),
   ),
 );
 
-Future<Uint8List> _pixels(WidgetTester tester) async {
+Future<Uint8List> _pixels(
+  WidgetTester tester, {
+  double pixelRatio = 1,
+  ui.ImageByteFormat format = ui.ImageByteFormat.rawRgba,
+}) async {
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.descendant(
       of: find.byType(ForYouWeatherScene),
@@ -41,11 +47,9 @@ Future<Uint8List> _pixels(WidgetTester tester) async {
     ),
   );
   return (await tester.runAsync(() async {
-    final image = await boundary.toImage();
+    final image = await boundary.toImage(pixelRatio: pixelRatio);
     try {
-      final data = (await image.toByteData(
-        format: ui.ImageByteFormat.rawRgba,
-      ))!;
+      final data = (await image.toByteData(format: format))!;
       return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
     } finally {
       image.dispose();
@@ -77,6 +81,28 @@ void main() {
       () => ForYouWeatherScene.debugDisableAutomaticMotion = oldOverride,
     );
   });
+
+  const previewDir = String.fromEnvironment('FORYOU_WEATHER_PREVIEW_DIR');
+  if (previewDir.isNotEmpty) {
+    testWidgets('export four stationary weather previews', (tester) async {
+      for (final kind in ForYouWeatherKind.values) {
+        await tester.pumpWidget(
+          _stage(
+            ForYouWeatherScene(from: kind, reduceMotion: true),
+            size: const Size(360, 600),
+            pixelRatio: 3,
+          ),
+        );
+        final png = await _pixels(
+          tester,
+          pixelRatio: 3,
+          format: ui.ImageByteFormat.png,
+        );
+        File('$previewDir/${kind.name}.png').writeAsBytesSync(png);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('the debug override permits default pumpAndSettle', (
     tester,
@@ -138,6 +164,110 @@ void main() {
         greaterThan(_sample(initial[3], 35, 54, 0) + 55),
       );
       await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('sharp landmark transitions and calm chrome at phone DPR', (
+    tester,
+  ) async {
+    const size = Size(360, 600);
+    const dpr = 3.0;
+    const widthPx = 1080;
+    const heightPx = 1800;
+    for (final (kind, a, b, step) in [
+      (ForYouWeatherKind.study, (356, 310), (363, 310), 20),
+      (ForYouWeatherKind.coast, (150, 363), (150, 371), 16),
+      (ForYouWeatherKind.rainGarden, (131, 282), (141, 282), 16),
+      (ForYouWeatherKind.nightLetter, (269, 388), (269, 395), 8),
+    ]) {
+      await tester.pumpWidget(
+        _stage(
+          ForYouWeatherScene(from: kind, reduceMotion: true),
+          size: size,
+          pixelRatio: dpr,
+        ),
+      );
+      final pixels = await _pixels(tester, pixelRatio: dpr);
+      double luma(int x, int y) {
+        final i = (y * widthPx + x) * 4;
+        return .2126 * pixels[i] +
+            .7152 * pixels[i + 1] +
+            .0722 * pixels[i + 2];
+      }
+
+      double artLuma((int, int) p) =>
+          luma(p.$1 * widthPx ~/ 480, p.$2 * heightPx ~/ 672);
+      expect(
+        (artLuma(a) - artLuma(b)).abs(),
+        greaterThan(step),
+        reason: kind.name,
+      );
+
+      // Sample the home wordmark area and the section directly under the Dock.
+      for (final (x0, x1, y0, y1) in [
+        (27, 605, 63, 270),
+        (130, 950, 1548, 1764),
+      ]) {
+        var brightest = 0.0;
+        for (var y = y0; y < y1; y += 13) {
+          for (var x = x0; x < x1; x += 13) {
+            final pixel = luma(x, y);
+            if (pixel > brightest) brightest = pixel;
+          }
+        }
+        expect(brightest, lessThan(118), reason: '${kind.name}, y=$y0');
+      }
+    }
+  });
+
+  testWidgets(
+    'shared raster follows viewport and DPR, reuses buckets and evicts',
+    (tester) async {
+      const scene = ForYouWeatherScene(reduceMotion: true);
+      await tester.pumpWidget(_stage(scene));
+      final small = ForYouWeatherScene.debugBackdropCache;
+      expect(small.mostRecentWidth, 192);
+      expect(small.mostRecentHeight, 256);
+      expect(small.entries, 1);
+
+      await tester.pumpWidget(_stage(scene, pixelRatio: 3));
+      final large = ForYouWeatherScene.debugBackdropCache;
+      expect(large.mostRecentWidth, 576);
+      expect(large.mostRecentHeight, 768);
+      expect(large.entries, 2);
+      await tester.pumpWidget(
+        _stage(scene, pixelRatio: 3, size: const Size(181, 253)),
+      );
+      expect(ForYouWeatherScene.debugBackdropCache, large);
+
+      for (final kind in ForYouWeatherKind.values) {
+        await tester.pumpWidget(
+          _stage(
+            ForYouWeatherScene(
+              from: kind,
+              to: ForYouWeatherKind.study,
+              page: const AlwaysStoppedAnimation(.5),
+              reduceMotion: true,
+            ),
+            size: const Size(620, 560),
+            pixelRatio: 5,
+          ),
+        );
+        final cache = ForYouWeatherScene.debugBackdropCache;
+        expect(cache.mostRecentWidth, lessThanOrEqualTo(2304));
+        expect(cache.mostRecentHeight, lessThanOrEqualTo(2304));
+        expect(cache.entries, lessThanOrEqualTo(8));
+        expect(cache.pixels, lessThanOrEqualTo(8 * 1024 * 1024));
+      }
+      final capped = ForYouWeatherScene.debugBackdropCache;
+      expect(capped.entries, 2);
+      expect(
+        capped.pixels,
+        2 * capped.mostRecentWidth * capped.mostRecentHeight,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(ForYouWeatherScene.debugBackdropCache.entries, 0);
+      expect(ForYouWeatherScene.debugBackdropCache.pixels, 0);
     },
   );
 

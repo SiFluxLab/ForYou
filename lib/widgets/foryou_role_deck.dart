@@ -473,9 +473,10 @@ class _ForYouRoleDeckState extends State<ForYouRoleDeck> {
     key: step < 0 ? ForYouRoleDeck.previousKey : ForYouRoleDeck.nextKey,
     tooltip: step < 0 ? '上一张对话卡' : '下一张对话卡',
     onPressed: () => _step(step, reduced),
-    color: const Color(0xFFFFF5E8),
-    iconSize: 19,
-    icon: Icon(step < 0 ? Icons.chevron_left : Icons.chevron_right),
+    icon: RotatedBox(
+      quarterTurns: step < 0 ? 2 : 0,
+      child: const LunaGlyph.chevronRight(size: 19, color: Color(0xFFFFF5E8)),
+    ),
   );
 
   Widget _placeTicket({

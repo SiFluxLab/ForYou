@@ -124,8 +124,16 @@ abstract final class LunaDesign {
     height: 1.42,
     letterSpacing: .15,
   );
-  static const body = TextStyle(fontSize: 14, height: 1.45);
-  static const caption = TextStyle(fontSize: 12, height: 1.35);
+  static const body = TextStyle(
+    fontFamily: 'MiSans',
+    fontSize: 14,
+    height: 1.45,
+  );
+  static const caption = TextStyle(
+    fontFamily: 'MiSans',
+    fontSize: 12,
+    height: 1.35,
+  );
   static const micro = TextStyle(fontSize: 11, height: 1.2);
 
   /// Tint the top of the canvas without changing its configured base color.
