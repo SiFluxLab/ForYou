@@ -6,8 +6,11 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-/// The four built-in ForYou environments, in portrait palette order.
-enum ForYouWeatherKind { study, coast, rainGarden, nightLetter }
+/// The four spring shots of "The Wind Passes By", in storyboard order.
+///
+/// Each keeps the vector scene language: a screen-space gradient sky, cached
+/// contour pictures, small soft sprites and screen-space particles.
+enum ForYouWeatherKind { hillLake, blossom, petalWater, swallowSky }
 
 typedef ForYouWeatherBlend = ({
   ForYouWeatherKind from,
@@ -49,7 +52,7 @@ class ForYouWeatherScene extends StatefulWidget {
     this.page,
     this.readPage,
     this.resolve,
-    this.from = ForYouWeatherKind.study,
+    this.from = ForYouWeatherKind.hillLake,
     this.to,
     this.fromPage = 0,
     this.toPage = 1,
@@ -256,6 +259,20 @@ class _SceneLayout {
   double get sy => size.height / _artboard.height;
   double get minSide => math.min(size.width, size.height);
   double get maxSide => math.max(size.width, size.height);
+
+  /// Wide viewports keep the detailed composition in a centered portrait
+  /// frame and only extend sky, water and distant hills to the sides.
+  bool get wide => size.width > size.height * 1.12;
+
+  /// The centered content frame (0.714 aspect) used on wide screens; the full
+  /// viewport on phones and tablets.
+  Rect get subject {
+    if (!wide) return rect;
+    final scale = size.height / _artboard.height;
+    final width = _artboard.width * scale;
+    return Rect.fromLTWH((size.width - width) / 2, 0, width, size.height);
+  }
+
   double get physicalPixels => size.width * dpr * size.height * dpr;
 
   _QualityTier get tier {
@@ -365,15 +382,14 @@ class _WeatherPainter extends CustomPainter {
       config.chat,
     );
     final pictures = assets.picturesFor(kind);
-    canvas.save();
-    canvas.scale(layout.sx, layout.sy);
-    canvas.drawPicture(pictures.far);
-    canvas.restore();
+    if (layout.wide) {
+      // Only sky, water and a hazy range continue past the content frame;
+      // all detailed subjects stay inside it.
+      _paintWideBackdrop(canvas, layout, kind);
+    }
+    _paintPicture(canvas, layout, pictures.far);
     _paintAtmosphere(canvas, layout, kind);
-    canvas.save();
-    canvas.scale(layout.sx, layout.sy);
-    canvas.drawPicture(pictures.near);
-    canvas.restore();
+    _paintPicture(canvas, layout, pictures.near);
     effects.paintFront(
       canvas,
       layout,
@@ -393,6 +409,194 @@ class _WeatherPainter extends CustomPainter {
   bool shouldRepaint(covariant _WeatherPainter oldDelegate) => true;
 }
 
+void _paintWideBackdrop(
+  Canvas canvas,
+  _SceneLayout layout,
+  ForYouWeatherKind kind,
+) {
+  final scale = layout.subject.width / _artboard.width;
+  final width = layout.size.width;
+  final height = layout.size.height;
+
+  void band(
+    double top,
+    double bottom,
+    List<Color> colors, [
+    List<double>? stops,
+  ]) {
+    final rect = Rect.fromLTWH(0, top, width, bottom - top);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          rect.topCenter,
+          rect.bottomCenter,
+          colors,
+          stops,
+        ),
+    );
+  }
+
+  // The ridge tops meet the framed picture's edge heights exactly, so the
+  // feathered frame edge dissolves into the same terrain hue.
+  switch (kind) {
+    case ForYouWeatherKind.hillLake:
+      band(
+        366 * scale,
+        height,
+        const [
+          Color(0xFFE7D6B3),
+          Color(0xFFC7CEAB),
+          Color(0xFF9BAF91),
+          Color(0xFF77927C),
+          Color(0xFF5C7866),
+        ],
+        const [0, .10, .36, .70, 1],
+      );
+      final leftRidge = Path()
+        ..moveTo(0, 304 * scale)
+        ..cubicTo(
+          width * .16,
+          326 * scale,
+          width * .34,
+          338 * scale,
+          width * .55,
+          338 * scale,
+        )
+        ..lineTo(width * .55, 366 * scale)
+        ..lineTo(0, 366 * scale)
+        ..close();
+      _shade(
+        canvas,
+        leftRidge,
+        Offset(0, 278 * scale),
+        Offset(0, 372 * scale),
+        const [Color(0xFF8CA68D), Color(0xFF607D68), Color(0xFF405B4A)],
+        const [0, .52, 1],
+      );
+      final rightRidge = Path()
+        ..moveTo(width * .45, 338 * scale)
+        ..cubicTo(
+          width * .68,
+          336 * scale,
+          width * .84,
+          310 * scale,
+          width,
+          284 * scale,
+        )
+        ..lineTo(width, 366 * scale)
+        ..lineTo(width * .45, 366 * scale)
+        ..close();
+      _shade(
+        canvas,
+        rightRidge,
+        Offset(0, 274 * scale),
+        Offset(0, 372 * scale),
+        const [Color(0xFF8CA489), Color(0xFF64806A), Color(0xFF445E4C)],
+        const [0, .54, 1],
+      );
+      _stroke(
+        canvas,
+        (0, 366 * scale),
+        (width, 366 * scale),
+        const Color(0x3DF4E3BE),
+        1.2,
+      );
+    case ForYouWeatherKind.blossom:
+      final ridge = Path()
+        ..moveTo(0, 470 * scale)
+        ..cubicTo(
+          width * .3,
+          458 * scale,
+          width * .68,
+          456 * scale,
+          width,
+          450 * scale,
+        )
+        ..lineTo(width, 500 * scale)
+        ..lineTo(0, 500 * scale)
+        ..close();
+      _shade(
+        canvas,
+        ridge,
+        Offset(0, 438 * scale),
+        Offset(0, 500 * scale),
+        const [Color(0xFFA6AD97), Color(0xFF858E7C)],
+      );
+      band(
+        500 * scale,
+        568 * scale,
+        const [Color(0xFFDDD4B6), Color(0xFFB9C1A2), Color(0xFF96A38C)],
+        const [0, .48, 1],
+      );
+      band(
+        568 * scale,
+        height,
+        const [Color(0xFFC6AB84), Color(0xFFA68C68), Color(0xFF7C684F)],
+        const [0, .44, 1],
+      );
+    case ForYouWeatherKind.petalWater:
+      band(
+        250 * scale,
+        height,
+        const [
+          Color(0xFFE9D9B7),
+          Color(0xFFC9D2B4),
+          Color(0xFF9DB399),
+          Color(0xFF7B9680),
+          Color(0xFF5F7B69),
+        ],
+        const [0, .12, .36, .68, 1],
+      );
+      band(238 * scale, 250 * scale, const [
+        Color(0xFF8AA081),
+        Color(0xFF5F7962),
+      ]);
+      canvas.drawRect(
+        Rect.fromLTWH(0, 250 * scale, width, 34 * scale),
+        Paint()..color = const Color(0x2E33503F),
+      );
+    case ForYouWeatherKind.swallowSky:
+      band(610 * scale, height, const [Color(0xFFA8BCB3), Color(0xFF8AA398)]);
+      band(646 * scale, height, const [Color(0xFF74908A), Color(0xFF587470)]);
+  }
+}
+
+void _paintPicture(Canvas canvas, _SceneLayout layout, ui.Picture picture) {
+  if (!layout.wide) {
+    canvas.save();
+    canvas.scale(layout.sx, layout.sy);
+    canvas.drawPicture(picture);
+    canvas.restore();
+    return;
+  }
+  final content = layout.subject;
+  final scale = content.width / _artboard.width;
+  canvas.saveLayer(layout.rect, Paint());
+  canvas.save();
+  canvas.translate(content.left, 0);
+  canvas.scale(scale, scale);
+  canvas.drawPicture(picture);
+  canvas.restore();
+  canvas.drawRect(
+    content,
+    Paint()
+      ..blendMode = BlendMode.dstIn
+      ..shader = ui.Gradient.linear(
+        content.centerLeft,
+        content.centerRight,
+        const [
+          Color(0x00FFFFFF),
+          Color(0xFFFFFFFF),
+          Color(0xFFFFFFFF),
+          Color(0x00FFFFFF),
+        ],
+        const [0, .13, .87, 1],
+      ),
+  );
+  canvas.restore();
+}
+
 // ---------------------------------------------------------------------------
 // Sky, light and screen-space atmosphere
 // ---------------------------------------------------------------------------
@@ -400,64 +604,70 @@ class _WeatherPainter extends CustomPainter {
 typedef _SkySpec = ({List<Color> colors, List<double> stops});
 
 _SkySpec _skySpec(ForYouWeatherKind kind) => switch (kind) {
-  ForYouWeatherKind.study => (
+  // Shot 01: pale cyan morning turning to cream gold over the water.
+  ForYouWeatherKind.hillLake => (
     colors: const [
-      Color(0xFF1B121B),
-      Color(0xFF2B1B24),
-      Color(0xFF452A2C),
-      Color(0xFF6E4234),
-      Color(0xFF8A583D),
-      Color(0xFF6B4436),
-      Color(0xFF3C2930),
-      Color(0xFF241923),
-      Color(0xFF150F17),
+      Color(0xFFA6CBD5),
+      Color(0xFFAFD2D8),
+      Color(0xFFC2DAD4),
+      Color(0xFFDCDCC2),
+      Color(0xFFEFDFB8),
+      Color(0xFFF7E2B4),
+      Color(0xFFFBE5B7),
+      Color(0xFFE9D6B4),
+      Color(0xFFC6C9AE),
+      Color(0xFF9FAF9A),
     ],
-    stops: const [0, .10, .24, .36, .46, .60, .76, .90, 1],
+    stops: const [0, .12, .28, .40, .475, .52, .548, .60, .78, 1],
   ),
-  ForYouWeatherKind.coast => (
+  // Shot 02: backlit blossom haze; rose-grey above, honey behind the bough.
+  ForYouWeatherKind.blossom => (
     colors: const [
-      Color(0xFF10233D),
-      Color(0xFF1B3655),
-      Color(0xFF2F5375),
-      Color(0xFF5B829C),
-      Color(0xFF93AFBA),
-      Color(0xFFD8D6C2),
-      Color(0xFFE9D3AE),
-      Color(0xFF8CA6B2),
-      Color(0xFF466A82),
-      Color(0xFF1A3550),
+      Color(0xFFB7C0D2),
+      Color(0xFFCBBEC6),
+      Color(0xFFE0C8BD),
+      Color(0xFFF0D6B8),
+      Color(0xFFF8DFBC),
+      Color(0xFFF5D3A6),
+      Color(0xFFEBC094),
+      Color(0xFFDBAE88),
+      Color(0xFFC89A82),
+      Color(0xFFB28677),
     ],
-    stops: const [0, .12, .26, .38, .47, .535, .56, .62, .78, 1],
+    stops: const [0, .14, .28, .42, .52, .62, .72, .84, .93, 1],
   ),
-  ForYouWeatherKind.rainGarden => (
+  // Shot 03: looking down at water; the sky survives only as a pale band and
+  // the lake carries the reflected cream light.
+  ForYouWeatherKind.petalWater => (
     colors: const [
-      Color(0xFF10251F),
-      Color(0xFF20392F),
-      Color(0xFF3B5949),
-      Color(0xFF6F8B72),
-      Color(0xFF9FB49A),
-      Color(0xFFBEC9B0),
-      Color(0xFFA7B79A),
-      Color(0xFF6A8868),
-      Color(0xFF34533F),
-      Color(0xFF142C24),
+      Color(0xFFC3D9D5),
+      Color(0xFFD2DECE),
+      Color(0xFFE2DCC2),
+      Color(0xFFF0DFBB),
+      Color(0xFFE8D9BE),
+      Color(0xFFCDD4BD),
+      Color(0xFFAEC3B3),
+      Color(0xFF93AC9A),
+      Color(0xFF7D9786),
+      Color(0xFF6C8575),
     ],
-    stops: const [0, .10, .24, .35, .43, .49, .54, .64, .80, 1],
+    stops: const [0, .10, .20, .28, .34, .42, .55, .72, .88, 1],
   ),
-  ForYouWeatherKind.nightLetter => (
+  // Shot 04: high spring sky above the cloud deck.
+  ForYouWeatherKind.swallowSky => (
     colors: const [
-      Color(0xFF080D18),
-      Color(0xFF0D1424),
-      Color(0xFF151E32),
-      Color(0xFF222B44),
-      Color(0xFF33344F),
-      Color(0xFF46415A),
-      Color(0xFF4C445C),
-      Color(0xFF373049),
-      Color(0xFF1D1A2D),
-      Color(0xFF0B0A14),
+      Color(0xFF79B2D4),
+      Color(0xFF8FC4DF),
+      Color(0xFFB2D5E4),
+      Color(0xFFD2E3E2),
+      Color(0xFFE9E6D4),
+      Color(0xFFF4E3C8),
+      Color(0xFFF7E2C4),
+      Color(0xFFE8D6BE),
+      Color(0xFFC9C8BC),
+      Color(0xFFA9B6AF),
     ],
-    stops: const [0, .10, .22, .34, .46, .56, .63, .72, .86, 1],
+    stops: const [0, .14, .30, .48, .62, .74, .82, .90, .96, 1],
   ),
 };
 
@@ -474,32 +684,44 @@ void _paintSky(Canvas canvas, _SceneLayout layout, ForYouWeatherKind kind) {
       ),
   );
   switch (kind) {
-    case ForYouWeatherKind.study:
+    case ForYouWeatherKind.hillLake:
+      // A small, low warm source: the halo hugs the waterline instead of
+      // washing the pale top of the sky.
       _radialGlow(
         canvas,
-        layout.p(54, 104),
-        layout.size.width * .70,
-        layout.size.height * .55,
-        const Color(0xB8FFC383),
-      );
-    case ForYouWeatherKind.coast:
-      _radialGlow(
-        canvas,
-        layout.p(327, 369),
-        layout.size.width * .55,
-        layout.size.height * .18,
-        const Color(0x8CFFE3B8),
+        layout.p(252, 352),
+        layout.maxSide * .125,
+        layout.minSide * .042,
+        const Color(0x42FFD79E),
         blend: BlendMode.plus,
       );
-    case ForYouWeatherKind.rainGarden:
-      break;
-    case ForYouWeatherKind.nightLetter:
+    case ForYouWeatherKind.blossom:
       _radialGlow(
         canvas,
-        layout.p(338, 143),
-        layout.size.width * .45,
-        layout.size.height * .45,
-        const Color(0x7AC9D2F6),
+        layout.p(392, 252),
+        layout.maxSide * .22,
+        layout.minSide * .20,
+        const Color(0x5CFFD9A4),
+        blend: BlendMode.plus,
+      );
+    case ForYouWeatherKind.petalWater:
+      // The sun is above the frame; only its reflected pool warms the far
+      // waterline.
+      _radialGlow(
+        canvas,
+        layout.p(300, 254),
+        layout.maxSide * .26,
+        layout.minSide * .075,
+        const Color(0x4DFFE3B0),
+        blend: BlendMode.plus,
+      );
+    case ForYouWeatherKind.swallowSky:
+      _radialGlow(
+        canvas,
+        layout.p(382, 300),
+        layout.maxSide * .24,
+        layout.minSide * .22,
+        const Color(0x38FFEAC4),
         blend: BlendMode.plus,
       );
   }
@@ -507,10 +729,10 @@ void _paintSky(Canvas canvas, _SceneLayout layout, ForYouWeatherKind kind) {
 
 void _paintSkyHaze(Canvas canvas, _SceneLayout layout, ForYouWeatherKind kind) {
   final (y, height, color) = switch (kind) {
-    ForYouWeatherKind.study => (.48, .14, const Color(0x33D8956A)),
-    ForYouWeatherKind.coast => (.552, .085, const Color(0x66F0E3C8)),
-    ForYouWeatherKind.rainGarden => (.46, .12, const Color(0x4DE3EAD4)),
-    ForYouWeatherKind.nightLetter => (.575, .055, const Color(0x267C7AA0)),
+    ForYouWeatherKind.hillLake => (.521, .13, const Color(0x5CF5DDB2)),
+    ForYouWeatherKind.blossom => (.44, .22, const Color(0x40F6D2A6)),
+    ForYouWeatherKind.petalWater => (.30, .08, const Color(0x4DF6DFB4)),
+    ForYouWeatherKind.swallowSky => (.70, .20, const Color(0x40F2E7CE)),
   };
   final band = Rect.fromLTWH(
     0,
@@ -536,12 +758,11 @@ void _paintAtmosphere(
   _SceneLayout layout,
   ForYouWeatherKind kind,
 ) {
-  if (kind == ForYouWeatherKind.study) return;
   final (y, height, color) = switch (kind) {
-    ForYouWeatherKind.study => (.54, .035, const Color(0x00E3A06C)),
-    ForYouWeatherKind.coast => (.557, .042, const Color(0x3DE9DCC2)),
-    ForYouWeatherKind.rainGarden => (.50, .075, const Color(0x30DCE6CE)),
-    ForYouWeatherKind.nightLetter => (.596, .028, const Color(0x148A84AC)),
+    ForYouWeatherKind.hillLake => (.549, .055, const Color(0x3DFBE4B8)),
+    ForYouWeatherKind.blossom => (.60, .10, const Color(0x33F0C293)),
+    ForYouWeatherKind.petalWater => (.39, .03, const Color(0x2EF8E3B8)),
+    ForYouWeatherKind.swallowSky => (.78, .12, const Color(0x30F8EBD2)),
   };
   final band = Rect.fromLTWH(
     0,
@@ -567,93 +788,82 @@ void _paintCelestial(
   ForYouWeatherKind kind,
 ) {
   switch (kind) {
-    case ForYouWeatherKind.study:
-    case ForYouWeatherKind.rainGarden:
-      return;
-    case ForYouWeatherKind.coast:
-      final center = layout.p(327, 366);
-      final radius = layout.minSide * .022;
+    case ForYouWeatherKind.hillLake:
+      final center = layout.p(252, 352);
+      final radius = layout.minSide * .021;
       _radialGlow(
         canvas,
         center,
-        layout.maxSide * .30,
-        layout.minSide * .075,
-        const Color(0xB8FFE9C4),
+        radius * 4.2,
+        radius * 3.7,
+        const Color(0x38FFF0D2),
         blend: BlendMode.plus,
       );
-      canvas.drawCircle(
-        center,
-        radius,
-        Paint()
-          ..shader = ui.Gradient.radial(center, radius, const [
-            Color(0xFFFFF6DC),
-            Color(0xFFF6D9A7),
-          ]),
-      );
-    case ForYouWeatherKind.nightLetter:
-      final center = layout.p(338, 143);
-      final radius = layout.minSide * .054;
       _radialGlow(
         canvas,
         center,
-        radius * 4.4,
-        radius * 4.4,
-        const Color(0x73C9D2F6),
+        layout.maxSide * .065,
+        layout.minSide * .022,
+        const Color(0x24FFE3B0),
         blend: BlendMode.plus,
       );
-      // The disk is a screen-space circle, not part of the artboard picture;
-      // it therefore stays round at every aspect ratio.
       canvas.drawCircle(
         center,
         radius,
         Paint()
           ..shader = ui.Gradient.radial(
-            center - Offset(radius * .34, radius * .38),
-            radius * 1.85,
-            const [Color(0xFFFFF8E8), Color(0xFFF0E3CC), Color(0xFFC9BFD4)],
-            const [0, .58, 1],
+            center - Offset(0, radius * .22),
+            radius * 1.22,
+            const [Color(0xFFFFF9E8), Color(0xFFF9DFAF), Color(0xFFEFCB92)],
+            const [0, .56, 1],
           ),
       );
-      // Two very soft maria keep the disk from looking like a flat sticker.
-      canvas.drawCircle(
-        center + Offset(-radius * .28, radius * .18),
-        radius * .20,
-        Paint()..color = const Color(0x160E1020),
+    case ForYouWeatherKind.blossom:
+      final center = layout.p(392, 252);
+      final radius = layout.minSide * .026;
+      _radialGlow(
+        canvas,
+        center,
+        radius * 5.0,
+        radius * 4.4,
+        const Color(0x40FFEFD0),
+        blend: BlendMode.plus,
       );
       canvas.drawCircle(
-        center + Offset(radius * .30, -radius * .24),
-        radius * .13,
-        Paint()..color = const Color(0x120E1020),
+        center,
+        radius,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            center,
+            radius * 1.2,
+            const [Color(0xFFFFF8E8), Color(0xFFF9DFB2), Color(0xFFF0C48D)],
+            const [0, .52, 1],
+          ),
       );
-      _paintStars(canvas, layout);
-  }
-}
-
-const _stars = <(double, double, double)>[
-  (121, 61, 1.0),
-  (179, 92, 1.7),
-  (238, 70, .9),
-  (395, 77, 1.2),
-  (440, 105, .9),
-  (270, 131, 1.2),
-  (208, 163, 1.2),
-  (442, 218, 1.1),
-  (79, 205, 1.25),
-  (149, 230, .9),
-  (387, 259, .8),
-  (269, 247, .9),
-  (58, 122, .75),
-  (351, 205, .8),
-];
-
-void _paintStars(Canvas canvas, _SceneLayout layout) {
-  final paint = Paint()..color = const Color(0xC7E8E6FF);
-  for (final (x, y, scale) in _stars) {
-    canvas.drawCircle(
-      layout.p(x, y),
-      layout.physical(.65 + scale * .55),
-      paint,
-    );
+    case ForYouWeatherKind.petalWater:
+      return;
+    case ForYouWeatherKind.swallowSky:
+      final center = layout.p(382, 300);
+      final radius = layout.minSide * .023;
+      _radialGlow(
+        canvas,
+        center,
+        radius * 4.6,
+        radius * 4.2,
+        const Color(0x38FFF0D0),
+        blend: BlendMode.plus,
+      );
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            center,
+            radius * 1.2,
+            const [Color(0xFFFFFAEC), Color(0xFFF8E7C6), Color(0xFFEBD5B0)],
+            const [0, .55, 1],
+          ),
+      );
   }
 }
 
@@ -724,10 +934,10 @@ void _paintLegibility(
   ForYouWeatherKind kind,
 ) {
   final ink = switch (kind) {
-    ForYouWeatherKind.study => const Color(0xFF1A1118),
-    ForYouWeatherKind.coast => const Color(0xFF0D1A2A),
-    ForYouWeatherKind.rainGarden => const Color(0xFF0F231D),
-    ForYouWeatherKind.nightLetter => const Color(0xFF0C0A16),
+    ForYouWeatherKind.hillLake => const Color(0xFF16201A),
+    ForYouWeatherKind.blossom => const Color(0xFF241823),
+    ForYouWeatherKind.petalWater => const Color(0xFF10201D),
+    ForYouWeatherKind.swallowSky => const Color(0xFF101D27),
   };
   final width = layout.size.width;
   final height = layout.size.height;
@@ -746,6 +956,14 @@ void _paintLegibility(
         const [0, .55, 1],
       ),
   );
+  // Brighter scenes need a firmer bottom scrim: the area under the Dock must
+  // stay calm even when the sky runs all the way down.
+  final (bottomMid, bottomEnd) = switch (kind) {
+    ForYouWeatherKind.hillLake => (.36, .74),
+    ForYouWeatherKind.petalWater => (.36, .74),
+    ForYouWeatherKind.blossom => (.55, .90),
+    ForYouWeatherKind.swallowSky => (.60, .92),
+  };
   final bottom = Rect.fromLTWH(0, height * .78, width, height * .22);
   canvas.drawRect(
     bottom,
@@ -755,8 +973,8 @@ void _paintLegibility(
         bottom.bottomCenter,
         [
           ink.withValues(alpha: 0),
-          ink.withValues(alpha: .36),
-          ink.withValues(alpha: .74),
+          ink.withValues(alpha: bottomMid),
+          ink.withValues(alpha: bottomEnd),
         ],
         const [0, .35, 1],
       ),
@@ -996,8 +1214,6 @@ void _paintCloudSprite(Canvas canvas) {
     canvas.restore();
   }
 
-  // A wide, soft base with a few brighter cauliflower tops. The center is
-  // deliberately dense so it can occlude the moon when tinted opaquely.
   blob(256, 158, 246, 58, .58);
   blob(126, 136, 106, 62, .62);
   blob(206, 108, 108, 70, .72);
@@ -1088,15 +1304,11 @@ void _paintGrainSprite(Canvas canvas) {
 // ---------------------------------------------------------------------------
 
 class _Effects {
-  final _dust = Float32List(32);
-  final _silver = Float32List(12);
-  final _rain = Float32List(4 * 58);
-  final _farRain = Float32List(4 * 38);
-  final _water = Float32List(4 * 24);
-  final _dustSeeds = _particles(19, 16);
-  final _silverSeeds = _particles(29, 6);
-  final _rainSeeds = _particles(63, 100);
-  final _waterSeeds = _particles(87, 24);
+  final _water = Float32List(4 * 30);
+  final _waterSeeds = _particles(87, 30);
+  final _petalSeeds = _particles(151, 22);
+  final _bokehSeeds = _particles(163, 18);
+  final _birdSeeds = _particles(173, 12);
 
   static List<({double x, double y, double s})> _particles(
     int seed,
@@ -1123,13 +1335,12 @@ class _Effects {
     bool chat,
   ) {
     switch (kind) {
-      case ForYouWeatherKind.coast:
-        _coastClouds(canvas, layout, assets, time, chat);
-      case ForYouWeatherKind.nightLetter:
-        _nightClouds(canvas, layout, assets, time);
-      case ForYouWeatherKind.study:
-      case ForYouWeatherKind.rainGarden:
+      case ForYouWeatherKind.hillLake:
+      case ForYouWeatherKind.blossom:
+      case ForYouWeatherKind.petalWater:
         return;
+      case ForYouWeatherKind.swallowSky:
+        _cloudBank(canvas, layout, assets, time, chat);
     }
   }
 
@@ -1142,41 +1353,22 @@ class _Effects {
     bool chat,
   ) {
     switch (kind) {
-      case ForYouWeatherKind.study:
-        _studyDust(canvas, layout, time, chat);
-      case ForYouWeatherKind.coast:
-        _coastMist(canvas, layout, assets, time, chat);
-        _coastWater(canvas, layout, time, chat);
-      case ForYouWeatherKind.rainGarden:
-        _gardenLeaves(canvas, layout, assets, time, chat);
-        _rainLines(
-          canvas,
-          layout,
-          _farRain,
-          _rainSeeds,
-          0,
-          (36 * layout.tier.particleScale).round().clamp(10, 36),
-          time,
-          const Color(0xFFCFDFB8),
-          .27,
-          .75,
-          .72,
-        );
-        _rainLines(
-          canvas,
-          layout,
-          _rain,
-          _rainSeeds,
-          36,
-          (58 * layout.tier.particleScale).round().clamp(16, 58),
-          time,
-          const Color(0xFFCFDFB8),
-          .40,
-          1.15,
-          1,
-        );
-      case ForYouWeatherKind.nightLetter:
-        return;
+      case ForYouWeatherKind.hillLake:
+        _lakeShimmer(canvas, layout, time, chat);
+        _floatPetals(canvas, layout, time, chat);
+        _fallingPetals(canvas, layout, time, chat, 7);
+        _hillShore(canvas, layout, time, chat);
+      case ForYouWeatherKind.blossom:
+        _bokeh(canvas, layout, time, chat);
+        _blossomBough(canvas, layout, time, chat);
+        _fallingPetals(canvas, layout, time, chat, 16);
+      case ForYouWeatherKind.petalWater:
+        _pondBands(canvas, layout, time, chat);
+        _pondRipples(canvas, layout, time, chat);
+        _fallingPetals(canvas, layout, time, chat, 5);
+        _pondReeds(canvas, layout, time, chat);
+      case ForYouWeatherKind.swallowSky:
+        _swallows(canvas, layout, time, chat);
     }
   }
 
@@ -1201,7 +1393,7 @@ class _Effects {
     );
   }
 
-  void _coastClouds(
+  void _cloudBank(
     Canvas canvas,
     _SceneLayout layout,
     _WeatherAssets assets,
@@ -1210,209 +1402,198 @@ class _Effects {
   ) {
     final width = layout.size.width;
     final height = layout.size.height;
-    final drift = math.sin(time * .05);
-    final tint = const Color(0xFFDDE8E8);
-    _cloud(
-      canvas,
-      layout,
-      assets,
-      Offset(width * (.30 + drift * .06), height * .275),
-      math.min(width * .78, height * 1.15),
-      .20,
-      tint,
-      chat ? .12 : .22,
-    );
-    if (layout.tier != _QualityTier.lean) {
+    final drift = time * width * .0018;
+    final sway = math.sin(time * .045) * width * .010;
+    // Each deck gets a muted underside and a lit crown, which is what makes
+    // the soft sprite read as a cloud against the pale sky.
+    void deck(
+      double fx,
+      double y,
+      double widthFactor,
+      double heightFactor,
+      double alpha,
+    ) {
+      final center = Offset(
+        ((width * fx + drift + sway) % (width * 1.7)) - width * .35,
+        height * y,
+      );
+      final cloudWidth = math.min(width * widthFactor, height * heightFactor);
       _cloud(
         canvas,
         layout,
         assets,
-        Offset(width * (.72 - drift * .05), height * .365),
-        math.min(width * .62, height * .95),
-        .17,
-        const Color(0xFFE8EDE6),
-        chat ? .08 : .15,
+        center + Offset(0, height * .014),
+        cloudWidth,
+        .20,
+        const Color(0xFFC3B8A6),
+        alpha * .42,
+      );
+      _cloud(
+        canvas,
+        layout,
+        assets,
+        center,
+        cloudWidth,
+        .21,
+        const Color(0xFFFFF7E9),
+        alpha,
+      );
+    }
+
+    deck(.18, .40, 1.02, 1.30, chat ? .22 : .70);
+    deck(.62, .50, .92, 1.18, chat ? .18 : .58);
+    if (layout.tier != _QualityTier.lean) {
+      deck(.36, .60, 1.18, 1.55, chat ? .14 : .48);
+      deck(.78, .31, .62, .82, chat ? .10 : .38);
+    }
+  }
+
+  void _swallows(Canvas canvas, _SceneLayout layout, double time, bool chat) {
+    final height = layout.size.height;
+    final s = layout.minSide;
+    final count = chat
+        ? 3
+        : (7 * layout.tier.particleScale).round().clamp(4, 7);
+    final ink = const Color(0xFF1C2A33);
+    for (var i = 0; i < count; i++) {
+      final seed = _birdSeeds[i];
+      final speed = .022 + seed.s * .014;
+      final progress = (seed.x + time * speed) % 1.20 - .10;
+      final x = layout.subject.left + layout.subject.width * progress;
+      final y =
+          height * (.26 + seed.y * .40) +
+          math.sin(time * (.62 + seed.s * .5) + i * 1.9) * s * .028;
+      final size = s * (.011 + seed.s * .008);
+      final flap = math.sin(time * (5.8 + seed.s * 4.2) + i * 1.7);
+      _swallow(
+        canvas,
+        Offset(x, y),
+        size,
+        flap,
+        math.sin(time * .5 + i) * .18,
+        ink.withValues(alpha: chat ? .34 : .88),
+        layout.physical(1.1),
+      );
+    }
+    if (chat) return;
+    // A few distant birds keep the upper sky alive without adding a flock.
+    for (var i = 0; i < 4; i++) {
+      final seed = _birdSeeds[(count + i) % _birdSeeds.length];
+      final x =
+          layout.subject.left +
+          layout.subject.width * ((seed.x + time * .012) % 1.1 - .05);
+      final y = height * (.16 + seed.y * .24);
+      _swallow(
+        canvas,
+        Offset(x, y),
+        s * .0045,
+        math.sin(time * 4.6 + i),
+        0,
+        ink.withValues(alpha: .38),
+        layout.physical(.8),
       );
     }
   }
 
-  void _nightClouds(
+  void _swallow(
+    Canvas canvas,
+    Offset center,
+    double size,
+    double flap,
+    double bank,
+    Color color,
+    double strokeWidth,
+  ) {
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(bank);
+    final lift = size * (.24 + .58 * flap);
+    final wing = Path()
+      ..moveTo(-size, size * .10)
+      ..quadraticBezierTo(-size * .52, -lift, -size * .07, 0)
+      ..quadraticBezierTo(size * .46, -lift * .92, size, size * .10);
+    canvas.drawPath(
+      wing,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(size * .05, size * .02),
+        width: size * .62,
+        height: size * .22,
+      ),
+      Paint()..color = color,
+    );
+    canvas.restore();
+  }
+
+  void _lakeShimmer(
     Canvas canvas,
     _SceneLayout layout,
-    _WeatherAssets assets,
     double time,
+    bool chat,
   ) {
-    final width = layout.size.width;
-    final height = layout.size.height;
-    final drift = math.sin(time * .102 - 1.18);
-    final mainWidth = math.min(width * .85, height * 1.3);
-    final mainCenter = Offset(width * (.55 + drift * .48), height * .215);
-    const tint = Color(0xFF7C6F91);
-    // A narrow occluding wisp crosses the moon rather than washing out the
-    // whole sky; the moon's upper edge stays readable while the disk is
-    // actually covered. The soft band plus the tinted sprite gives the wisp
-    // body and broken detail without a viewport-sized raster.
-    final veilRx = mainWidth * .52;
-    final veilRy = math.max(height * .020, layout.physical(4.5));
-    _softEllipse(
-      canvas,
-      mainCenter,
-      veilRx,
-      veilRy,
-      const Color(0xD24A3E5C),
-      const Color(0x99504863),
-      const [0, .55, 1],
-    );
-    _softEllipse(
-      canvas,
-      mainCenter + Offset(width * .015, height * .006),
-      veilRx * .88,
-      veilRy * .86,
-      const Color(0xA6504668),
-      const Color(0x70483F60),
-      const [0, .55, 1],
-    );
-    _cloud(canvas, layout, assets, mainCenter, mainWidth, .14, tint, .34);
-    _cloud(
-      canvas,
-      layout,
-      assets,
-      mainCenter + Offset(-width * .010, height * .004),
-      mainWidth * .92,
-      .12,
-      tint,
-      .24,
-    );
-    final drift2 = math.sin(time * .076 + .41);
-    _cloud(
-      canvas,
-      layout,
-      assets,
-      Offset(width * (.55 - drift2 * .38), height * .36),
-      math.min(width * .90, height * 1.10),
-      .26,
-      const Color(0xFF6A5F80),
-      layout.tier == _QualityTier.full ? .18 : .12,
-    );
-    if (layout.tier == _QualityTier.full) {
-      _cloud(
-        canvas,
-        layout,
-        assets,
-        Offset(width * (.25 + drift * .20), height * .285),
-        math.min(width * .58, height * .80),
-        .20,
-        const Color(0xFF615774),
-        .10,
-      );
-    }
-  }
-
-  void _studyDust(Canvas canvas, _SceneLayout layout, double time, bool chat) {
-    final warmCount = (chat ? 5 : 12 * layout.tier.particleScale).round().clamp(
-      3,
-      14,
-    );
-    final width = layout.size.width;
+    final subject = layout.subject;
+    final width = subject.width;
     final height = layout.size.height;
     final minSide = layout.minSide;
-    var n = 0;
-    for (var i = 0; i < warmCount; i++) {
-      final seed = _dustSeeds[i];
-      final phase = time * (.21 + seed.s * .12) + seed.y * 6;
+    final warm = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = layout.physical(1.05)
+      ..color = const Color(0xFFFFE6BA).withValues(alpha: chat ? .15 : .34);
+    final count = chat
+        ? 5
+        : (14 * layout.tier.particleScale).round().clamp(6, 14);
+    for (var i = 0; i < count; i++) {
+      final seed = _waterSeeds[i];
+      final y = height * (.572 + seed.y * .255);
+      final wave = math.sin(time * (.62 + seed.s * .48) + i * 1.9);
       final x =
-          width * (.15 + seed.x * .55) + math.sin(phase) * (minSide * .035);
-      final y =
-          height * (.16 + seed.y * .55) +
-          math.cos(phase * .9) * (minSide * .028);
-      _dust[n++] = x;
-      _dust[n++] = y;
+          subject.left +
+          width * (.525 + (seed.x - .5) * .15) +
+          wave * minSide * .010;
+      final length = minSide * (.008 + seed.x * .022) * (.70 + .30 * wave);
+      canvas.drawLine(Offset(x - length, y), Offset(x + length, y), warm);
     }
-    _points(
-      canvas,
-      _dust,
-      n,
-      ui.PointMode.points,
-      const Color(0xFFFFDC9B),
-      .42,
-      layout.physical(2.1),
-    );
     if (chat) return;
-    var m = 0;
-    for (var i = 0; i < 5; i++) {
-      final seed = _silverSeeds[i];
-      final phase = time * (.16 + seed.s * .15);
-      _silver[m++] =
-          width * (.30 + seed.x * .50) + math.cos(phase + i) * (minSide * .03);
-      _silver[m++] =
-          height * (.34 + seed.x * .40) + math.sin(phase) * (minSide * .04);
-    }
-    _points(
-      canvas,
-      _silver,
-      m,
-      ui.PointMode.points,
-      const Color(0xFFFFE7BB),
-      .30,
-      layout.physical(1.4),
-    );
-  }
-
-  void _coastMist(
-    Canvas canvas,
-    _SceneLayout layout,
-    _WeatherAssets assets,
-    double time,
-    bool chat,
-  ) {
-    final width = layout.size.width;
-    final height = layout.size.height;
-    final drift = math.sin(time * .08) * width * .055;
-    final tint = const Color(0xFFDDE8EC);
-    assets.mist.paint(
-      canvas,
-      Rect.fromCenter(
-        center: Offset(width * .34 + drift, height * .565),
-        width: width * .92,
-        height: height * (.05 + (chat ? 0 : .012)),
-      ),
-      tint.withValues(alpha: chat ? .30 : .52),
-    );
-    if (layout.tier != _QualityTier.lean) {
-      assets.mist.paint(
-        canvas,
-        Rect.fromCenter(
-          center: Offset(width * .67 - drift * .8, height * .592),
-          width: width * .74,
-          height: height * .045,
-        ),
-        tint.withValues(alpha: chat ? .18 : .30),
-      );
+    final calm = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = layout.physical(.9)
+      ..color = const Color(0xFFE8ECD2).withValues(alpha: .18);
+    final bands = (5 * layout.tier.particleScale).round().clamp(2, 5);
+    for (var i = 0; i < bands; i++) {
+      final seed = _waterSeeds[count + i];
+      final y = height * (.60 + seed.y * .30);
+      final drift = math.sin(time * (.18 + seed.s * .12) + i * 2.2);
+      final x =
+          subject.left + width * (.10 + seed.x * .72) + drift * minSide * .02;
+      final half = minSide * (.05 + seed.s * .10);
+      canvas.drawLine(Offset(x - half, y), Offset(x + half, y), calm);
     }
   }
 
-  void _coastWater(Canvas canvas, _SceneLayout layout, double time, bool chat) {
-    final count = (chat ? 6 : 18 * layout.tier.particleScale).round().clamp(
-      4,
-      22,
-    );
+  void _pondBands(Canvas canvas, _SceneLayout layout, double time, bool chat) {
     final width = layout.size.width;
     final height = layout.size.height;
+    final s = layout.minSide;
+    final count = chat
+        ? 5
+        : (13 * layout.tier.particleScale).round().clamp(6, 13);
     var n = 0;
     for (var i = 0; i < count; i++) {
       final seed = _waterSeeds[i];
-      final phase = time * (.51 + seed.s * .65) + i * 1.7;
-      final spread = width * (.10 + seed.y * .24);
-      final x =
-          width * .56 +
-          (seed.x * 2 - 1) * spread +
-          math.sin(phase * .37) * width * .018;
-      final y = height * (.565 + seed.y * .32);
-      final length =
-          width * (.008 + seed.y * .025) * (.66 + math.cos(phase) * .34);
-      _water[n++] = x - length;
+      final scroll = (seed.x + time * (.012 + seed.s * .010)) % 1.2 - .1;
+      final x = width * scroll;
+      final y = height * (.40 + seed.y * .52);
+      final half =
+          s * (.05 + seed.s * .16) * (.7 + .3 * math.sin(time * .3 + i));
+      _water[n++] = x - half;
       _water[n++] = y;
-      _water[n++] = x + length;
+      _water[n++] = x + half;
       _water[n++] = y;
     }
     _points(
@@ -1420,88 +1601,547 @@ class _Effects {
       _water,
       n,
       ui.PointMode.lines,
-      const Color(0xFFD3E8ED),
-      .30,
-      layout.physical(1.05),
+      const Color(0xFFF1E9CE),
+      chat ? .12 : .24,
+      layout.physical(.9),
     );
-  }
-
-  void _gardenLeaves(
-    Canvas canvas,
-    _SceneLayout layout,
-    _WeatherAssets assets,
-    double time,
-    bool chat,
-  ) {
-    final width = layout.size.width;
-    final height = layout.size.height;
-    final sway =
-        math.sin(time * .73) * width * .018 +
-        math.sin(time * .29) * width * .006;
-    final size = layout.minSide * .46;
-    canvas.save();
-    canvas.translate(width * .78 + sway, height * .17);
-    canvas.rotate(.13 + sway / math.max(1, width) * .35);
-    assets.leaves.paint(
-      canvas,
-      Rect.fromCenter(center: Offset.zero, width: size, height: size),
-      const Color(0xFF1C3A30).withValues(alpha: chat ? .18 : .27),
-    );
-    canvas.restore();
     if (chat) return;
-    canvas.save();
-    canvas.translate(width * .18 - sway * .42, height * .82);
-    canvas.rotate(-.24 + sway / math.max(1, width) * .20);
-    canvas.scale(-1, 1);
-    assets.leaves.paint(
-      canvas,
-      Rect.fromCenter(
-        center: Offset.zero,
-        width: size * .84,
-        height: size * .84,
-      ),
-      const Color(0xFF163127).withValues(alpha: .14),
-    );
-    canvas.restore();
-  }
-
-  void _rainLines(
-    Canvas canvas,
-    _SceneLayout layout,
-    Float32List points,
-    List<({double x, double y, double s})> seeds,
-    int start,
-    int count,
-    double time,
-    Color color,
-    double alpha,
-    double physicalWidth,
-    double speedScale,
-  ) {
-    final width = layout.size.width;
-    final height = layout.size.height;
-    var n = 0;
-    for (var i = 0; i < count; i++) {
-      final seed = seeds[start + i];
-      final speed = height * (.42 + seed.s * .78) * speedScale;
-      final y =
-          ((seed.y * height + time * speed) % (height * 1.12)) - height * .06;
-      final x = seed.x * width + y * .075 - width * .045;
-      final length = layout.minSide * (.022 + seed.s * .032);
-      points[n++] = x;
-      points[n++] = y;
-      points[n++] = x + length * .075;
-      points[n++] = y + length;
+    var m = 0;
+    for (var i = 0; i < 9; i++) {
+      final seed = _waterSeeds[count + i];
+      final y = height * (.40 + seed.y * .30);
+      final x =
+          layout.subject.left +
+          layout.subject.width * (.50 + (seed.x - .5) * .10) +
+          math.sin(time * (.8 + seed.s) + i) * s * .012;
+      final length = s * (.008 + seed.x * .020);
+      _water[m++] = x - length;
+      _water[m++] = y;
+      _water[m++] = x + length;
+      _water[m++] = y;
     }
     _points(
       canvas,
-      points,
-      n,
+      _water,
+      m,
       ui.PointMode.lines,
-      color,
-      alpha,
-      layout.physical(physicalWidth),
+      const Color(0xFFFFE3B2),
+      .34,
+      layout.physical(1.1),
     );
+  }
+
+  void _pondRipples(
+    Canvas canvas,
+    _SceneLayout layout,
+    double time,
+    bool chat,
+  ) {
+    final height = layout.size.height;
+    final s = layout.minSide;
+    const spots = <(double, double, double)>[
+      (.38, .56, .2),
+      (.60, .69, 1.4),
+      (.30, .80, 2.6),
+      (.70, .87, 3.7),
+      (.47, .94, 4.6),
+    ];
+    final count = chat ? 3 : spots.length;
+    for (var i = 0; i < count; i++) {
+      final (nx, ny, phase) = spots[i];
+      final cx =
+          layout.subject.left +
+          layout.subject.width * nx +
+          math.sin(time * .08 + phase) * s * .007;
+      final cy = height * ny;
+      for (var ring = 0; ring < 2; ring++) {
+        final cycle = (time * (.075 + i * .002) + phase + ring * .46) % 1;
+        final radius = s * (.016 + cycle * .12);
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(cx, cy),
+            width: radius * 2.4,
+            height: radius * .82,
+          ),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = layout.physical(.9)
+            ..color = const Color(0xFFF6EED8)
+                .withValues(alpha: (1 - cycle) * (chat ? .14 : .34)),
+        );
+      }
+      // The petal that started the ripple.
+      canvas.save();
+      canvas.translate(cx, cy);
+      canvas.rotate(phase + math.sin(time * .3 + i) * .3);
+      canvas.scale(s * .017, s * .0074);
+      canvas.drawPath(
+        _petalShape,
+        Paint()..color = const Color(0xFFEEC4CA).withValues(alpha: .80),
+      );
+      canvas.restore();
+    }
+  }
+
+  void _pondReeds(Canvas canvas, _SceneLayout layout, double time, bool chat) {
+    if (chat) return;
+    final height = layout.size.height;
+    final s = layout.minSide;
+    final sway =
+        math.sin(time * .42) * s * .004 + math.sin(time * .23 + 1.1) * s * .002;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    for (final (xf, length, lean, widthF, shade)
+        in <(double, double, double, double, double)>[
+          (0.012, .120, .18, .0036, .35),
+          (0.042, .155, .07, .0044, .55),
+          (0.074, .102, .25, .0032, .70),
+          (.986, .130, -.16, .0038, .40),
+          (.952, .165, -.05, .0046, .58),
+          (.920, .108, -.24, .0032, .72),
+        ]) {
+      final x = layout.subject.left + layout.subject.width * xf;
+      final y = height + s * .01;
+      final tipX = x + lean * s * length + sway;
+      final tipY = y - s * length;
+      canvas.drawPath(
+        Path()
+          ..moveTo(x, y)
+          ..quadraticBezierTo(
+            x + lean * s * length * .35,
+            y - s * length * .60,
+            tipX,
+            tipY,
+          ),
+        paint
+          ..strokeWidth = s * widthF
+          ..color = Color.lerp(
+            const Color(0xFF2C4436),
+            const Color(0xFF64805F),
+            shade,
+          )!,
+      );
+    }
+  }
+
+  void _bokeh(Canvas canvas, _SceneLayout layout, double time, bool chat) {
+    final s = layout.minSide;
+    final height = layout.size.height;
+    final count = chat
+        ? 4
+        : (13 * layout.tier.particleScale).round().clamp(6, 13);
+    for (var i = 0; i < count; i++) {
+      final seed = _bokehSeeds[i];
+      final x =
+          layout.subject.left +
+          layout.subject.width * (.16 + seed.x * .74) +
+          math.sin(time * (.05 + seed.s * .035) + i) * s * .014;
+      final y =
+          height * (.16 + seed.y * .44) +
+          math.cos(time * (.04 + seed.x * .03) + i * 1.3) * s * .010;
+      final r = s * (.016 + seed.s * .060);
+      if (i.isEven) {
+        // Out-of-focus foliage: a warm, slightly darker disc.
+        _softEllipse(
+          canvas,
+          Offset(x, y),
+          r,
+          r,
+          const Color(0x4DC08E67),
+          const Color(0x14C08E67),
+          const [0, .45, 1],
+        );
+      } else {
+        // A specular highlight from the low sun.
+        _radialGlow(
+          canvas,
+          Offset(x, y),
+          r,
+          r,
+          const Color(0x3DFFF0CE),
+          blend: BlendMode.plus,
+        );
+      }
+    }
+  }
+
+  void _floatPetals(
+    Canvas canvas,
+    _SceneLayout layout,
+    double time,
+    bool chat,
+  ) {
+    if (chat) return;
+    final height = layout.size.height;
+    final s = layout.minSide;
+    const spots = <(double, double, double)>[
+      (.335, .695, .3),
+      (.615, .775, 1.7),
+      (.455, .855, 3.1),
+    ];
+    final petal = Paint()
+      ..color = const Color(0xFFEFC7CC).withValues(alpha: .78);
+    for (final (i, (nx, ny, phase)) in spots.indexed) {
+      final cx =
+          layout.subject.left +
+          layout.subject.width * nx +
+          math.sin(time * .12 + phase) * s * .008;
+      final cy = height * ny;
+      final cycle = (time * .10 + phase * .17) % 1;
+      final radius = s * (.012 + cycle * .045);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(cx, cy),
+          width: radius * 2.5,
+          height: radius * .85,
+        ),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = layout.physical(.8)
+          ..color = const Color(0xFFF2EBCF)
+              .withValues(alpha: (1 - cycle) * .22),
+      );
+      canvas.save();
+      canvas.translate(cx, cy);
+      canvas.rotate(phase + math.sin(time * .3 + i) * .3);
+      canvas.scale(s * .016, s * .0072);
+      canvas.drawPath(_petalShape, petal);
+      canvas.restore();
+    }
+  }
+
+  void _fallingPetals(
+    Canvas canvas,
+    _SceneLayout layout,
+    double time,
+    bool chat,
+    int maximum,
+  ) {
+    final height = layout.size.height;
+    final s = layout.minSide;
+    final count = chat
+        ? math.min(3, maximum)
+        : (maximum * layout.tier.particleScale).round().clamp(3, maximum);
+    final length = s * .019;
+    final breadth = length * .46;
+    final petal = Paint()
+      ..color = const Color(0xFFDE9FA9).withValues(alpha: chat ? .16 : .78);
+    final highlight = Paint()
+      ..color = const Color(0xFFFFE9DF).withValues(alpha: chat ? .08 : .30);
+    for (var i = 0; i < count; i++) {
+      final seed = _petalSeeds[i];
+      final speed = .030 + seed.s * .018;
+      final fall = (seed.y + time * speed) % 1.10 - .05;
+      final sway =
+          math.sin(time * (.20 + seed.x * .12) + seed.s * 6.28) * s * .034 +
+          math.sin(time * .09 + i) * s * .012;
+      final x =
+          layout.subject.left +
+          layout.subject.width * (.42 + seed.x * .60) +
+          sway -
+          time * s * .0025;
+      final y = height * fall + math.cos(time * .19 + seed.s * 4) * s * .008;
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(
+        math.sin(time * (.30 + seed.s * .36) + i) * 1.0 + seed.s * 3,
+      );
+      canvas.scale(length, breadth);
+      canvas.drawPath(_petalShape, petal);
+      canvas.scale(.55, .42);
+      canvas.drawPath(_petalShape, highlight);
+      canvas.restore();
+    }
+  }
+
+  void _hillShore(Canvas canvas, _SceneLayout layout, double time, bool chat) {
+    if (chat) return;
+    final height = layout.size.height;
+    final s = layout.minSide;
+    final sway =
+        math.sin(time * .5) * s * .004 + math.sin(time * .27 + 1.4) * s * .002;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    void blade(
+      double x,
+      double y,
+      double length,
+      double lean,
+      double strokeWidth,
+      double shade,
+    ) {
+      final tipX = x + lean * length + sway;
+      final tipY = y - length;
+      canvas.drawPath(
+        Path()
+          ..moveTo(x, y)
+          ..quadraticBezierTo(
+            x + lean * length * .35,
+            y - length * .6,
+            tipX,
+            tipY,
+          ),
+        paint
+          ..strokeWidth = strokeWidth
+          ..color = Color.lerp(
+            const Color(0xFF2C4436),
+            const Color(0xFF64805F),
+            shade,
+          )!,
+      );
+    }
+
+    for (final (xf, length, lean, strokeWidth, shade)
+        in <(double, double, double, double, double)>[
+          (.004, .150, .17, .0042, .20),
+          (.030, .190, .08, .0052, .48),
+          (.058, .126, .23, .0038, .68),
+          (.082, .172, .13, .0048, .32),
+          (.108, .102, .30, .0034, .58),
+          (.992, .162, -.14, .0048, .34),
+          (.966, .204, -.06, .0056, .54),
+          (.938, .136, -.22, .0042, .70),
+          (.912, .174, -.10, .0048, .40),
+        ]) {
+      blade(
+        layout.subject.left + layout.subject.width * xf,
+        height + s * .01,
+        s * length,
+        lean,
+        s * strokeWidth,
+        shade,
+      );
+    }
+  }
+
+  void _blossomBough(
+    Canvas canvas,
+    _SceneLayout layout,
+    double time,
+    bool chat,
+  ) {
+    final s = layout.minSide;
+    final sway =
+        math.sin(time * .17) * s * .006 + math.sin(time * .43 + 1.2) * s * .002;
+    canvas.save();
+    canvas.translate(layout.subject.right - s * .012 + sway, -s * .025);
+    canvas.scale(s);
+    final bark = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = const Color(0xFF4A3440).withValues(alpha: chat ? .26 : .90);
+    final Path bough = Path()
+      ..moveTo(.04, -.08)
+      ..cubicTo(-.01, .06, -.12, .05, -.20, .13)
+      ..cubicTo(-.30, .22, -.36, .31, -.46, .37)
+      ..cubicTo(-.52, .41, -.57, .42, -.63, .47);
+    canvas.drawPath(bough, bark..strokeWidth = .021);
+    void twig(Path path, double width) {
+      canvas.drawPath(path, bark..strokeWidth = width);
+    }
+
+    twig(
+      Path()
+        ..moveTo(-.09, .07)
+        ..cubicTo(-.16, -.005, -.24, -.02, -.29, .01),
+      .008,
+    );
+    twig(
+      Path()
+        ..moveTo(-.19, .12)
+        ..cubicTo(-.28, .11, -.36, .15, -.40, .20),
+      .007,
+    );
+    twig(
+      Path()
+        ..moveTo(-.31, .25)
+        ..cubicTo(-.27, .33, -.22, .40, -.16, .43),
+      .007,
+    );
+    twig(
+      Path()
+        ..moveTo(-.45, .35)
+        ..cubicTo(-.53, .33, -.60, .37, -.64, .42),
+      .006,
+    );
+    twig(
+      Path()
+        ..moveTo(-.02, .15)
+        ..cubicTo(.02, .26, .00, .36, -.02, .43),
+      .006,
+    );
+    twig(
+      Path()
+        ..moveTo(-.55, .40)
+        ..cubicTo(-.60, .46, -.58, .52, -.57, .54),
+      .005,
+    );
+    twig(
+      Path()
+        ..moveTo(-.34, .30)
+        ..cubicTo(-.40, .36, -.44, .42, -.45, .44),
+      .005,
+    );
+    twig(
+      Path()
+        ..moveTo(-.12, .10)
+        ..cubicTo(-.06, .20, -.04, .28, -.04, .30),
+      .005,
+    );
+
+    final rim = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = .0045
+      ..color = const Color(0xFFC29383).withValues(alpha: chat ? .10 : .34);
+    canvas.save();
+    canvas.translate(-.0015, -.005);
+    canvas.drawPath(bough, rim);
+    canvas.restore();
+
+    final dark = const Color(0xFF7A4E5A);
+    final rose = const Color(0xFFC8969F);
+    final pale = const Color(0xFFEDD0CB);
+    final detailed = layout.tier != _QualityTier.lean;
+    void blossom(double x, double y, double r, double shade) {
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.drawCircle(
+        Offset.zero,
+        r * .62,
+        Paint()
+          ..color = Color.lerp(
+            dark,
+            rose,
+            .22 + shade * .34,
+          )!.withValues(alpha: chat ? .12 : .42),
+      );
+      for (var i = 0; i < 5; i++) {
+        final a = i * 1.2566 + shade * 2.1 + .3;
+        final tint = Color.lerp(rose, pale, .20 + ((i + shade) % 1) * .62)!;
+        canvas.save();
+        canvas.rotate(a);
+        canvas.scale(r * .92, r * .74);
+        canvas.drawPath(
+          _blossomPetal,
+          Paint()..color = tint.withValues(alpha: chat ? .12 : .86),
+        );
+        if (detailed) {
+          canvas.drawPath(
+            _blossomVein,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = .045
+              ..color = const Color(0x4DFFFFFF),
+          );
+        }
+        canvas.restore();
+      }
+      canvas.drawCircle(
+        Offset.zero,
+        r * .11,
+        Paint()
+          ..color = const Color(0xFF8A5560).withValues(alpha: chat ? .10 : .68),
+      );
+      if (detailed) {
+        for (var i = 0; i < 5; i++) {
+          final a = i * 1.2566 + .6;
+          canvas.drawCircle(
+            Offset(math.cos(a) * r * .21, math.sin(a) * r * .19),
+            r * .028,
+            Paint()..color = const Color(0xFFE9BE86).withValues(alpha: .75),
+          );
+        }
+      }
+      canvas.restore();
+    }
+
+    const clusters = <(double, double, double, double)>[
+      (-.30, .00, .034, .2),
+      (-.24, -.015, .038, .7),
+      (-.35, .045, .028, .3),
+      (-.41, .21, .036, .9),
+      (-.37, .16, .028, .5),
+      (-.15, .44, .034, .1),
+      (-.23, .41, .030, .6),
+      (-.65, .43, .030, .4),
+      (-.60, .37, .026, .8),
+      (-.02, .44, .030, .2),
+      (-.01, .35, .026, .55),
+      (-.57, .54, .028, .75),
+      (-.45, .44, .026, .35),
+      (-.04, .30, .026, .65),
+      (-.47, .30, .026, .45),
+      (-.54, .36, .028, .2),
+      (-.26, .20, .024, .5),
+      (-.11, .08, .022, .9),
+      (-.63, .47, .028, .3),
+      (-.33, .05, .026, .4),
+    ];
+    for (final (i, (x, y, r, shade)) in clusters.indexed) {
+      if (chat && i.isOdd) continue;
+      blossom(x, y, r, shade);
+      if (!chat && i.isEven) {
+        blossom(x + r * .62, y + r * .34, r * .66, (shade + .4) % 1);
+      }
+    }
+    // A lower arm reaches toward the sun so the subject fills the frame
+    // instead of stopping at the top corner.
+    final lowerBark = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0xFF4A3440).withValues(alpha: chat ? .22 : .84);
+    canvas.drawPath(
+      Path()
+        ..moveTo(-.34, .28)
+        ..cubicTo(-.40, .34, -.46, .42, -.52, .50)
+        ..cubicTo(-.55, .54, -.57, .56, -.60, .59),
+      lowerBark..strokeWidth = .012,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(-.44, .38)
+        ..cubicTo(-.47, .44, -.46, .48, -.43, .53),
+      lowerBark..strokeWidth = .006,
+    );
+    for (final (x, y, r, shade) in <(double, double, double, double)>[
+      (-.37, .32, .032, .3),
+      (-.42, .37, .036, .7),
+      (-.47, .43, .034, .2),
+      (-.52, .49, .030, .6),
+      (-.57, .55, .032, .4),
+      (-.60, .59, .026, .8),
+      (-.43, .53, .024, .5),
+    ]) {
+      blossom(x, y, r, shade);
+      if (!chat) blossom(x + r * .6, y + r * .3, r * .62, (shade + .4) % 1);
+    }
+
+    // A second, smaller bough enters from the upper left so the blossom frame
+    // does not read as a single lopsided arm.
+    canvas.save();
+    canvas.translate(-s * .006, s * .10);
+    canvas.scale(-s * .78, s * .78);
+    final leftBark = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0xFF4A3440).withValues(alpha: chat ? .18 : .72);
+    canvas.drawPath(
+      Path()
+        ..moveTo(.02, .02)
+        ..cubicTo(.10, .08, .17, .13, .25, .18)
+        ..cubicTo(.29, .21, .32, .24, .35, .28),
+      leftBark..strokeWidth = .010,
+    );
+    void leftBlossom(double x, double y, double r) => blossom(x, y, r, .35);
+    leftBlossom(.25, .18, .034);
+    leftBlossom(.31, .25, .028);
+    leftBlossom(.36, .29, .024);
+    canvas.restore();
+    canvas.restore();
   }
 
   void _points(
@@ -1524,38 +2164,33 @@ class _Effects {
     );
   }
 }
-
 // ---------------------------------------------------------------------------
 // Hard-edge contour art, recorded once in 480 x 672 logical coordinates
 // ---------------------------------------------------------------------------
 
 const _artboard = Rect.fromLTWH(0, 0, 480, 672);
 
-void _paintFar(Canvas canvas, ForYouWeatherKind kind) {
-  switch (kind) {
-    case ForYouWeatherKind.study:
-      _paintStudyFar(canvas);
-    case ForYouWeatherKind.coast:
-      _paintCoastFar(canvas);
-    case ForYouWeatherKind.rainGarden:
-      _paintGardenFar(canvas);
-    case ForYouWeatherKind.nightLetter:
-      _paintNightFar(canvas);
-  }
-}
+/// Unit-space petals used by the breeze, the floating petals and the bough.
+final _petalShape = Path()
+  ..moveTo(0, -.55)
+  ..cubicTo(.46, -.30, .50, .12, .10, .52)
+  ..cubicTo(-.06, .60, -.24, .48, -.34, .24)
+  ..cubicTo(-.46, -.02, -.34, -.34, 0, -.55)
+  ..close();
 
-void _paintNear(Canvas canvas, ForYouWeatherKind kind) {
-  switch (kind) {
-    case ForYouWeatherKind.study:
-      _paintStudyNear(canvas);
-    case ForYouWeatherKind.coast:
-      _paintCoastNear(canvas);
-    case ForYouWeatherKind.rainGarden:
-      _paintGardenNear(canvas);
-    case ForYouWeatherKind.nightLetter:
-      _paintNightNear(canvas);
-  }
-}
+/// Notched cherry petal and its vein, recorded once in unit space so the
+/// foreground bough does not rebuild them on every frame.
+final _blossomPetal = Path()
+  ..moveTo(0, 0)
+  ..cubicTo(.26, -.44, .80, -.46, .95, -.15)
+  ..quadraticBezierTo(1.01, -.03, .90, .02)
+  ..quadraticBezierTo(1.00, .07, .93, .15)
+  ..cubicTo(.76, .43, .26, .40, 0, 0)
+  ..close();
+
+final _blossomVein = Path()
+  ..moveTo(.04, 0)
+  ..quadraticBezierTo(.42, -.015, .62, .005);
 
 typedef _XY = (double x, double y);
 
@@ -1650,537 +2285,893 @@ void _branch(
   }
 }
 
-// Study: warm late light through a slanted window, dark return wall, desk.
-void _paintStudyFar(Canvas canvas) {
-  // The solid frame is behind the glass; the mullions and sill live in the
-  // near layer so the window reads as depth.
-  _fill(
-    canvas,
-    _poly([(-20, 91), (123, 61), (144, 255), (-20, 292)]),
-    const Color(0xFF2B1F27),
-  );
-  _fill(
-    canvas,
-    _poly([(-20, 96), (117, 68), (124, 78), (-20, 108)]),
-    const Color(0xFF3E2B32),
-  );
-  final glass = _poly([(-20, 103), (110, 75), (128, 242), (-20, 277)]);
+void _paintFar(Canvas canvas, ForYouWeatherKind kind) {
+  switch (kind) {
+    case ForYouWeatherKind.hillLake:
+      _paintHillLakeFar(canvas);
+    case ForYouWeatherKind.blossom:
+      _paintBlossomFar(canvas);
+    case ForYouWeatherKind.petalWater:
+      _paintPetalWaterFar(canvas);
+    case ForYouWeatherKind.swallowSky:
+      _paintSwallowSkyFar(canvas);
+  }
+}
+
+void _paintNear(Canvas canvas, ForYouWeatherKind kind) {
+  switch (kind) {
+    case ForYouWeatherKind.hillLake:
+      _paintHillLakeNear(canvas);
+    case ForYouWeatherKind.blossom:
+      _paintBlossomNear(canvas);
+    case ForYouWeatherKind.petalWater:
+      _paintPetalWaterNear(canvas);
+    case ForYouWeatherKind.swallowSky:
+      _paintSwallowSkyNear(canvas);
+  }
+}
+
+void _paintHillLakeFar(Canvas canvas) {
+  // Water: warm at the far shore, cooling into muted green depth. A flat
+  // gradient keeps the horizon a crisp line instead of a soft-focus blur.
   _shade(
     canvas,
-    glass,
-    const Offset(2, 84),
-    const Offset(114, 242),
+    _poly([(0, 366), (480, 366), (480, 672), (0, 672)]),
+    const Offset(0, 366),
+    const Offset(0, 672),
     const [
-      Color(0xFF8D594D),
-      Color(0xFFFCE1A6),
-      Color(0xFFF2C18A),
-      Color(0xFFB87B5D),
+      Color(0xFFE7D6B3),
+      Color(0xFFC7CEAB),
+      Color(0xFF9BAF91),
+      Color(0xFF77927C),
+      Color(0xFF5C7866),
     ],
-    const [0, .38, .72, 1],
+    const [0, .10, .36, .70, 1],
   );
-  _shade(
+
+  // Reflected light: overlapping radial pools, so the column has no straight
+  // geometric edge and never reads as a hard strip.
+  _softEllipse(
     canvas,
-    _poly([(4, 118), (50, 102), (92, 205), (48, 220)]),
-    const Offset(20, 110),
-    const Offset(80, 220),
-    const [Color(0x38FFF4D8), Color(0x00FFF4D8)],
+    const Offset(252, 375),
+    40,
+    15,
+    const Color(0x59FFF3D6),
+    const Color(0x00FFE7B4),
+    const [0, .44, 1],
   );
-  // The right-hand wall is the hard vertical edge used by the clarity test.
-  final wall = _poly([(360, 0), (480, 0), (480, 672), (360, 548)]);
-  _shade(canvas, wall, const Offset(360, 0), const Offset(480, 0), const [
-    Color(0xFF4E333B),
-    Color(0xFF231A26),
-  ]);
-  _shade(
-    canvas,
-    _poly([(360, 0), (480, 0), (480, 150), (360, 145)]),
-    const Offset(400, 0),
-    const Offset(400, 150),
-    const [Color(0x2AF0B078), Color(0x00F0B078)],
-  );
-  // Long, soft sunlight wedges. They are recorded once; the edge of the wall
-  // and the window frame remain crisp.
-  for (final (nodes, alpha) in <(List<_XY>, int)>[
-    ([(-2, 101), (116, 72), (375, 418), (329, 492)], 58),
-    ([(0, 159), (124, 137), (353, 493), (270, 539)], 40),
-    ([(1, 237), (137, 207), (332, 588), (213, 570)], 29),
-  ]) {
-    _shade(
+  for (var i = 0; i < 12; i++) {
+    final y = 383.0 + i * 15.5;
+    final half = 14 + i * 4.4;
+    _softEllipse(
       canvas,
-      _poly(nodes),
-      const Offset(48, 101),
-      const Offset(303, 457),
-      [Color.fromARGB(alpha, 250, 184, 114), const Color(0x00FAB872)],
+      Offset(252 + math.sin(i * .82) * 4, y),
+      half,
+      17,
+      const Color(0x2AFFF1CE),
+      const Color(0x00FFE7B4),
+      const [0, .42, 1],
     );
   }
-  _shade(
-    canvas,
-    _poly([(110, 548), (480, 500), (480, 566), (110, 612)]),
-    const Offset(260, 548),
-    const Offset(260, 610),
-    const [Color(0x2E140E16), Color(0x00140E16)],
-  );
-}
-
-void _paintStudyNear(Canvas canvas) {
-  _stroke(canvas, (45, 93), (58, 257), const Color(0xFF6D473D), 6);
-  _stroke(canvas, (-13, 184), (120, 155), const Color(0xFF624039), 8);
-  _stroke(canvas, (-12, 179), (119, 150), const Color(0xFFD49C72), 1.6);
-  _stroke(canvas, (43, 96), (55, 248), const Color(0xFF9A6651), 1);
-  _fill(
-    canvas,
-    _poly([(-20, 270), (139, 236), (154, 247), (-20, 291)]),
-    const Color(0xFF7E5143),
-  );
-  _stroke(canvas, (-9, 268), (139, 238), const Color(0xFFD59D72), 2);
-  _shade(
-    canvas,
-    _poly([(0, 562), (159, 583), (480, 545), (480, 672), (0, 672)]),
-    const Offset(0, 550),
-    const Offset(0, 672),
-    const [Color(0xFF4A3633), Color(0xFF201A24)],
-  );
-  _stroke(canvas, (159, 582), (480, 545), const Color(0xFF7A5648), 1.4);
-  for (final (y, trim, deck) in [
-    (583.0, const Color(0xFF8F6F5D), const Color(0xFF5C4344)),
-    (568.0, const Color(0xFFB98463), const Color(0xFF775043)),
+  // Short wave highlights ride inside the column; each row is broken into two
+  // or three dashes so the reflection reads as water, not as a light cone.
+  for (final (y, spread, length) in <(double, double, double)>[
+    (386, 22, 11),
+    (404, 26, 14),
+    (424, 31, 12),
+    (446, 36, 17),
+    (470, 42, 15),
+    (496, 49, 19),
+    (524, 56, 16),
+    (554, 63, 21),
   ]) {
-    _fill(
+    final cx = 252 + math.sin(y * .062) * 7;
+    _stroke(
       canvas,
-      _poly([(365, y), (433, y - 15), (477, y - 9), (408, y + 7)]),
-      deck,
+      (cx - spread, y),
+      (cx - spread + length, y),
+      const Color(0x24FFF1CE),
+      1,
     );
-    _fill(
+    _stroke(
       canvas,
-      _poly([
-        (365, y),
-        (408, y + 7),
-        (477, y - 9),
-        (477, y),
-        (409, y + 16),
-        (365, y + 9),
-      ]),
-      const Color(0xFF33252C),
+      (cx + spread * .12, y + 1),
+      (cx + spread * .12 + length * 1.25, y + 1),
+      const Color(0x1AFFF1CE),
+      1,
     );
-    _stroke(canvas, (410, y + 10), (475, y - 5), trim, 2);
   }
-}
-
-// Coast: low sun, a narrow pale horizon, layered headlands and a calm sea.
-void _paintCoastFar(Canvas canvas) {
-  _shade(
-    canvas,
-    _poly([(0, 369), (480, 369), (480, 672), (0, 672)]),
-    const Offset(0, 369),
-    const Offset(0, 672),
-    const [Color(0xFF7FA0AE), Color(0xFF3D6479), Color(0xFF1E3B52)],
-    const [0, .36, 1],
-  );
-  final far = _poly([
-    (155, 369),
-    (242, 347),
-    (283, 348),
-    (324, 321),
-    (344, 326),
-    (373, 303),
-    (407, 298),
-    (448, 269),
-    (480, 261),
-    (480, 369),
-  ]);
-  _shade(canvas, far, const Offset(0, 279), const Offset(0, 369), const [
-    Color(0xFF7895A7),
-    Color(0xFF5E8198),
-  ]);
-  _fill(
-    canvas,
-    _poly([
-      (283, 370),
-      (329, 358),
-      (363, 354),
-      (395, 332),
-      (426, 327),
-      (446, 307),
-      (480, 301),
-      (480, 383),
-      (341, 379),
-    ]),
-    const Color(0xFF54778D),
-  );
-  _fill(
-    canvas,
-    _poly([
-      (0, 326),
-      (29, 344),
-      (44, 360),
-      (86, 369),
-      (118, 380),
-      (70, 389),
-      (0, 387),
-    ]),
-    const Color(0xFF4C7188),
-  );
-  _stroke(canvas, (98, 373), (262, 373), const Color(0xFFD3DCD8), 1.2);
-  for (final (x, y, w, h) in <(double, double, double, double)>[
-    (62, 399, 112, 3),
-    (179, 411, 118, 2),
-    (312, 425, 126, 4),
-    (22, 440, 117, 4),
-    (133, 463, 179, 5),
-    (331, 487, 136, 4),
-    (40, 511, 163, 5),
-    (198, 538, 153, 5),
-    (90, 574, 184, 6),
+  // Quiet depth bands: thin, broken lines rather than a soft sheet.
+  for (final (y, x, width) in <(double, double, double)>[
+    (404, 74, 148),
+    (438, 304, 166),
+    (486, 120, 196),
+    (540, 292, 160),
+    (598, 96, 182),
   ]) {
-    final swell = Path()
-      ..moveTo(x, y)
-      ..quadraticBezierTo(x + w * .52, y - h, x + w, y)
-      ..quadraticBezierTo(x + w * .51, y + h, x, y)
-      ..close();
-    _fill(canvas, swell, const Color(0x3294BCC8));
+    _stroke(canvas, (x, y), (x + width, y), const Color(0x22DCE4C6), 1.3);
+    _stroke(
+      canvas,
+      (x + width + 14, y),
+      (x + width + 40, y),
+      const Color(0x14DCE4C6),
+      1.1,
+    );
   }
-}
 
-void _paintCoastNear(Canvas canvas) {
-  _fill(
-    canvas,
-    _poly([
-      (0, 547),
-      (36, 567),
-      (56, 593),
-      (97, 605),
-      (126, 628),
-      (210, 664),
-      (242, 672),
-      (0, 672),
-    ]),
-    const Color(0xFF1A3044),
-  );
-  _fill(
-    canvas,
-    _poly([(0, 547), (36, 567), (47, 580), (23, 578), (0, 571)]),
-    const Color(0xFF3C586C),
-  );
-  _fill(
-    canvas,
-    _poly([
-      (480, 574),
-      (438, 585),
-      (411, 610),
-      (371, 620),
-      (331, 672),
-      (480, 672),
-    ]),
-    const Color(0xFF14293E),
-  );
-  _fill(
-    canvas,
-    _poly([(480, 574), (449, 583), (448, 592), (480, 588)]),
-    const Color(0xFF345267),
-  );
-  _shade(
-    canvas,
-    _poly([(0, 620), (120, 610), (250, 672), (0, 672)]),
-    const Offset(0, 620),
-    const Offset(0, 672),
-    const [Color(0x00122438), Color(0x66122438)],
-  );
-}
-
-// Garden: a pale opening between hedges, wet stones and two moving branches.
-void _paintGardenFar(Canvas canvas) {
-  // A horizontal far hedge closes the clearing, with dark canopy and side
-  // hedges framing it. The pale sky is a band above the hedge, not a circular
-  // hole, which keeps the wide layout believable.
-  _shade(
-    canvas,
-    _poly([
-      (0, 0),
-      (480, 0),
-      (480, 84),
-      (430, 108),
-      (386, 76),
-      (334, 100),
-      (282, 66),
-      (236, 108),
-      (184, 88),
-      (132, 122),
-      (76, 84),
-      (0, 112),
-    ]),
-    const Offset(0, 0),
-    const Offset(0, 122),
-    const [Color(0xFF142A22), Color(0xFF203A2E), Color(0xFF2B4737)],
-    const [0, .58, 1],
-  );
-  _shade(
-    canvas,
-    _poly([
-      (0, 374),
-      (64, 362),
-      (122, 386),
-      (180, 376),
-      (238, 366),
-      (294, 390),
-      (350, 378),
-      (410, 368),
-      (480, 380),
-      (480, 520),
-      (0, 520),
-    ]),
-    const Offset(0, 356),
-    const Offset(0, 520),
-    const [Color(0xFF718C77), Color(0xFF4D6B59), Color(0xFF2D4A3C)],
-    const [0, .56, 1],
-  );
-  final treeline = Path()
-    ..moveTo(0, 396)
-    ..lineTo(42, 372)
-    ..lineTo(78, 386)
-    ..lineTo(112, 362)
-    ..lineTo(148, 382)
-    ..lineTo(184, 356)
-    ..lineTo(218, 380)
-    ..lineTo(252, 360)
-    ..lineTo(288, 384)
-    ..lineTo(322, 358)
-    ..lineTo(356, 378)
-    ..lineTo(392, 360)
-    ..lineTo(430, 382)
-    ..lineTo(480, 368)
-    ..lineTo(480, 430)
-    ..lineTo(0, 430)
-    ..close();
-  _fill(canvas, treeline, const Color(0xFF3D5A49));
+  // Left wooded hill: rolling shoulder, lit along its sun-facing slope.
   final left = Path()
-    ..moveTo(0, 176)
-    ..cubicTo(58, 168, 108, 218, 134, 280)
-    ..cubicTo(148, 332, 158, 378, 152, 438)
-    ..lineTo(120, 500)
-    ..lineTo(0, 520)
+    ..moveTo(0, 370)
+    ..lineTo(0, 312)
+    ..lineTo(14, 304)
+    ..lineTo(30, 306)
+    ..lineTo(44, 292)
+    ..lineTo(58, 296)
+    ..lineTo(72, 284)
+    ..lineTo(86, 288)
+    ..lineTo(98, 302)
+    ..lineTo(112, 316)
+    ..lineTo(126, 305)
+    ..lineTo(140, 320)
+    ..lineTo(154, 336)
+    ..lineTo(168, 349)
+    ..lineTo(184, 360)
+    ..lineTo(198, 367)
+    ..lineTo(210, 370)
     ..close();
   _shade(
     canvas,
     left,
-    const Offset(0, 170),
-    const Offset(0, 500),
-    const [Color(0xFF7A9782), Color(0xFF4B6958), Color(0xFF2A4739)],
-    const [0, .55, 1],
+    const Offset(0, 278),
+    const Offset(0, 372),
+    const [Color(0xFF7E9A83), Color(0xFF5B7862), Color(0xFF3E5848)],
+    const [0, .54, 1],
   );
+  _stroke(canvas, (142, 306), (204, 366), const Color(0x52F6E2BC), 1.3);
+
+  // Right wooded hill, a touch lighter because it faces the sun.
   final right = Path()
-    ..moveTo(480, 180)
-    ..cubicTo(422, 170, 372, 218, 346, 280)
-    ..cubicTo(332, 332, 320, 378, 326, 438)
-    ..lineTo(358, 500)
-    ..lineTo(480, 520)
+    ..moveTo(480, 370)
+    ..lineTo(480, 306)
+    ..lineTo(466, 298)
+    ..lineTo(452, 301)
+    ..lineTo(438, 288)
+    ..lineTo(424, 292)
+    ..lineTo(410, 283)
+    ..lineTo(396, 287)
+    ..lineTo(382, 300)
+    ..lineTo(368, 315)
+    ..lineTo(354, 331)
+    ..lineTo(342, 345)
+    ..lineTo(330, 358)
+    ..lineTo(318, 366)
+    ..lineTo(304, 370)
     ..close();
   _shade(
     canvas,
     right,
-    const Offset(480, 174),
-    const Offset(480, 500),
-    const [Color(0xFF62806D), Color(0xFF3D5B4C), Color(0xFF254135)],
-    const [0, .55, 1],
+    const Offset(480, 284),
+    const Offset(480, 372),
+    const [Color(0xFF8CA489), Color(0xFF64806A), Color(0xFF445E4C)],
+    const [0, .54, 1],
   );
+  _stroke(canvas, (346, 320), (304, 370), const Color(0x4DF6E2BC), 1.2);
+
+  // A darker foothill in front of each side hill gives the valley three planes.
+  _shade(
+    canvas,
+    _poly([(0, 370), (0, 348), (40, 338), (88, 354), (140, 366), (176, 370)]),
+    const Offset(0, 334),
+    const Offset(0, 370),
+    const [Color(0xFF4F6A56), Color(0xFF33493B)],
+  );
+  _shade(
+    canvas,
+    _poly([
+      (480, 370),
+      (480, 352),
+      (446, 344),
+      (404, 356),
+      (370, 366),
+      (340, 370),
+    ]),
+    const Offset(480, 344),
+    const Offset(480, 370),
+    const [Color(0xFF536E58), Color(0xFF375041)],
+  );
+
+  // Low haze veils the hill bases so they sit in the air instead of being
+  // pasted onto the waterline.
+  final baseHaze = Rect.fromLTWH(0, 348, 480, 24);
+  canvas.drawRect(
+    baseHaze,
+    Paint()
+      ..shader = ui.Gradient.linear(
+        baseHaze.topCenter,
+        baseHaze.bottomCenter,
+        const [Color(0x00E4E3C8), Color(0x33E4E3C8), Color(0x14E9E6CC)],
+        const [0, .62, 1],
+      ),
+  );
+
+  // The far shore: a hazy bank, a bright waterline, tree clumps and a boat.
   _fill(
     canvas,
-    _poly([(33, 134), (43, 134), (55, 345), (74, 411), (44, 417), (35, 356)]),
-    const Color(0xFF3D5849),
+    _poly([
+      (196, 368),
+      (208, 360),
+      (234, 357),
+      (258, 359),
+      (284, 356),
+      (308, 361),
+      (330, 368),
+    ]),
+    const Color(0xFF90A693),
   );
   _fill(
     canvas,
     _poly([
-      (414, 148),
-      (429, 145),
-      (416, 358),
-      (424, 428),
-      (393, 423),
-      (402, 353),
+      (198, 368),
+      (222, 364),
+      (250, 362),
+      (280, 363),
+      (308, 366),
+      (326, 368),
     ]),
-    const Color(0xFF3A574A),
+    const Color(0xFF7A927F),
   );
-  _shade(
-    canvas,
-    _poly([(0, 430), (480, 430), (480, 672), (0, 672)]),
-    const Offset(0, 430),
-    const Offset(0, 672),
-    const [Color(0xFF30503F), Color(0xFF213B30)],
-  );
-  // Subtle shafts; the scene is overcast, so they must not read as triangles.
-  _shade(
-    canvas,
-    _poly([(150, 236), (226, 214), (352, 512), (276, 530)]),
-    const Offset(200, 220),
-    const Offset(330, 540),
-    const [Color(0x10EDF3D6), Color(0x00EDF3D6)],
-  );
-}
-
-void _paintGardenNear(Canvas canvas) {
-  final pool = Path()
-    ..moveTo(232, 424)
-    ..cubicTo(313, 454, 231, 478, 315, 502)
-    ..cubicTo(366, 529, 402, 518, 480, 520)
-    ..lineTo(480, 672)
-    ..lineTo(0, 672)
-    ..cubicTo(88, 585, 81, 562, 143, 528)
-    ..cubicTo(205, 491, 231, 475, 185, 444)
-    ..close();
-  _shade(
-    canvas,
-    pool,
-    const Offset(190, 424),
-    const Offset(310, 672),
-    const [Color(0xFF6C856A), Color(0xFF567562), Color(0xFF2C493E)],
-    const [0, .44, 1],
-  );
-  for (final (coords, body, edge) in <(List<_XY>, Color, Color)>[
-    (
-      [(211, 457), (245, 449), (273, 454), (271, 465), (225, 470)],
-      const Color(0xFF465F50),
-      const Color(0xFF98AB86),
-    ),
-    (
-      [(151, 503), (205, 489), (257, 497), (248, 509), (188, 520)],
-      const Color(0xFF476052),
-      const Color(0xFF8FA482),
-    ),
-    (
-      [(185, 551), (258, 530), (319, 541), (303, 556), (226, 569)],
-      const Color(0xFF425D50),
-      const Color(0xFF81997A),
-    ),
-    (
-      [(231, 612), (329, 585), (401, 599), (393, 620), (286, 640)],
-      const Color(0xFF355349),
-      const Color(0xFF759075),
-    ),
+  _stroke(canvas, (196, 367), (330, 367), const Color(0x59F4E3BE), 1.1);
+  for (final (x, height, width) in <(double, double, double)>[
+    (214, 6, 4.2),
+    (224, 9, 3.4),
+    (236, 7, 4.6),
+    (248, 5, 3.2),
+    (276, 8, 4.4),
+    (288, 6, 3.6),
+    (300, 7, 4.8),
+    (312, 4, 3.0),
   ]) {
-    _fill(canvas, _poly(coords), body);
-    _stroke(canvas, coords[0], coords[1], edge, 1.65);
-  }
-  for (final (x, y, width) in <(double, double, double)>[
-    (244, 476, 38),
-    (286, 508, 52),
-    (328, 548, 46),
-    (368, 604, 58),
-  ]) {
-    _stroke(canvas, (x, y), (x + width, y - 2), const Color(0x33D8E7C8), 1.1);
-  }
-  _branch(
-    canvas,
-    [(481, 52), (443, 82), (398, 105), (360, 120), (319, 123)],
-    [
-      ((443, 82), (425, 29), 17),
-      ((447, 80), (478, 142), 18),
-      ((418, 95), (394, 46), 12),
-      ((415, 97), (431, 162), 16),
-      ((390, 108), (357, 69), 11),
-      ((384, 111), (386, 168), 13),
-      ((366, 117), (319, 94), 10),
-      ((352, 121), (338, 166), 10),
-      ((331, 123), (286, 119), 10),
-    ],
-    const Color(0xFF1F3A31),
-    const Color(0x8C6F8E62),
-    width: 3,
-  );
-  for (final (x, y, width) in <(double, double, double)>[
-    (262, 470, 42),
-    (306, 501, 56),
-    (236, 548, 52),
-    (348, 574, 66),
-    (286, 625, 80),
-  ]) {
-    final ripple = Path()
-      ..moveTo(x - width / 2, y)
-      ..quadraticBezierTo(x, y - 4, x + width / 2, y);
-    canvas.drawPath(
-      ripple,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = const Color(0x2ED8E7C8),
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(x, 367 - height * .55),
+        width: width,
+        height: height,
+      ),
+      Paint()..color = const Color(0xFF5C7864),
     );
   }
+  // Two slim poplars break the rounded clumps.
+  _fill(canvas, _leaf((232, 368), (231, 356), 1.6), const Color(0xFF54705D));
+  _fill(canvas, _leaf((292, 368), (294, 355), 1.7), const Color(0xFF5A7763));
+  _fill(
+    canvas,
+    _poly([(246, 369), (259, 369), (257, 372), (248, 372)]),
+    const Color(0xFF4E6655),
+  );
+  _stroke(canvas, (250, 369), (251, 361), const Color(0xFF4E6655), .8);
+}
+
+void _paintHillLakeNear(Canvas canvas) {
+  final left = Path()
+    ..moveTo(0, 556)
+    ..cubicTo(36, 560, 70, 584, 98, 610)
+    ..cubicTo(130, 640, 170, 660, 208, 672)
+    ..lineTo(0, 672)
+    ..close();
+  _shade(
+    canvas,
+    left,
+    const Offset(0, 552),
+    const Offset(0, 672),
+    const [Color(0xFF718C71), Color(0xFF415C49), Color(0xFF22382B)],
+    const [0, .42, 1],
+  );
+  final right = Path()
+    ..moveTo(480, 544)
+    ..cubicTo(448, 558, 414, 582, 386, 610)
+    ..cubicTo(362, 636, 340, 658, 324, 672)
+    ..lineTo(480, 672)
+    ..close();
+  _shade(
+    canvas,
+    right,
+    const Offset(480, 540),
+    const Offset(480, 672),
+    const [Color(0xFF6F8A70), Color(0xFF405A47), Color(0xFF243A2D)],
+    const [0, .42, 1],
+  );
+  _stroke(canvas, (0, 557), (98, 611), const Color(0x55E9DFBB), 1.1);
+  _stroke(canvas, (480, 545), (386, 611), const Color(0x55E9DFBB), 1.1);
+
+  final random = math.Random(71);
+  double bankTop(double x, bool leftSide) {
+    if (leftSide) {
+      return x <= 98 ? 556 + x / 98 * 54 : 610 + (x - 98) / 110 * 62;
+    }
+    return x >= 386 ? 544 + (480 - x) / 94 * 66 : 610 + (386 - x) / 62 * 62;
+  }
+
+  void blade(double x, double y, double height, double lean, Color color) {
+    _fill(
+      canvas,
+      _leaf((x, y), (x + height * lean, y - height), height * .06),
+      color,
+    );
+  }
+
+  // Grass sits on the bank edge (never floating in the water): its base is
+  // pushed a little into the lit slope.
+  for (var i = 0; i < 78; i++) {
+    final leftSide = i.isEven;
+    final t = (i / 77);
+    final x = leftSide ? 6 + t * 198 : 474 - t * 142;
+    final y = bankTop(x, leftSide) + 3 + random.nextDouble() * 13;
+    final height = 8 + random.nextDouble() * 25;
+    final lean = (random.nextDouble() - .6) * .34;
+    final green = Color.lerp(
+      const Color(0xFF2C4938),
+      const Color(0xFF5D7860),
+      random.nextDouble(),
+    )!;
+    blade(x, y, height, lean, green);
+  }
+
+  // Wildflower silhouettes: thin stems, five-petal heads in cream and rose.
+  for (var i = 0; i < 26; i++) {
+    final leftSide = i.isEven;
+    final t = (i / 25) * .94;
+    final x = leftSide ? 12 + t * 186 : 468 - t * 136;
+    final baseY = bankTop(x, leftSide) + 3 + random.nextDouble() * 8;
+    final height = 16 + random.nextDouble() * 22;
+    final topX = x + (random.nextDouble() - .5) * 9;
+    final topY = baseY - height;
+    _stroke(canvas, (x, baseY), (topX, topY), const Color(0xFF3A5340), .9);
+    final head = i % 3 == 0
+        ? const Color(0xFF9E987C)
+        : i % 3 == 1
+        ? const Color(0xFF9C737B)
+        : const Color(0xFF8C9878);
+    for (var j = 0; j < 5; j++) {
+      final a = j * 1.2566 + i;
+      _fill(
+        canvas,
+        _leaf(
+          (topX, topY),
+          (topX + math.cos(a) * 3.4, topY + math.sin(a) * 3.4),
+          1.5,
+        ),
+        head,
+      );
+    }
+    canvas.drawCircle(
+      Offset(topX, topY),
+      1.1,
+      Paint()..color = const Color(0xFF6B4A50),
+    );
+  }
+
+  // Clustered heads read as wildflower patches instead of single stems.
+  for (final (x, heads, shade) in <(double, int, double)>[
+    (34, 3, .2),
+    (72, 4, .5),
+    (118, 3, .7),
+    (410, 3, .4),
+    (448, 4, .6),
+  ]) {
+    final leftSide = x < 240;
+    final baseY = bankTop(x, leftSide) + 6;
+    for (var j = 0; j < heads; j++) {
+      final hx = x + (j - heads / 2) * 7;
+      final topY = baseY - 10 - j * 3;
+      _stroke(canvas, (hx, baseY), (hx + 1, topY), const Color(0xFF3A5340), .9);
+      final head = Color.lerp(
+        const Color(0xFF9E987C),
+        const Color(0xFF9C737B),
+        shade,
+      )!;
+      for (var k = 0; k < 5; k++) {
+        final a = k * 1.2566 + j;
+        _fill(
+          canvas,
+          _leaf(
+            (hx, topY),
+            (hx + math.cos(a) * 3.2, topY + math.sin(a) * 3.2),
+            1.4,
+          ),
+          head,
+        );
+      }
+      canvas.drawCircle(
+        Offset(hx, topY),
+        1,
+        Paint()..color = const Color(0xFF6B4A50),
+      );
+    }
+  }
+
+  // A few taller reeds break the bank line and overlap the water.
+  for (final (x, height, lean) in <(double, double, double)>[
+    (28, 44, .18),
+    (40, 56, -.12),
+    (52, 38, .24),
+    (424, 48, -.2),
+    (438, 58, -.08),
+    (452, 36, -.26),
+  ]) {
+    final y = bankTop(x, x < 240) + 5;
+    _stroke(
+      canvas,
+      (x, y),
+      (x + height * lean, y - height),
+      const Color(0xFF4A6650),
+      1.1,
+    );
+    _fill(
+      canvas,
+      _leaf(
+        (x + height * lean * .5, y - height * .5),
+        (x + height * lean * .5 + 7, y - height * .74),
+        1.3,
+      ),
+      const Color(0xFF55715A),
+    );
+  }
+}
+
+// Blossom: a sunlit meadow far below the bough. Low contrast reads as distance
+// without a blur pass.
+void _paintBlossomFar(Canvas canvas) {
+  // Midground: a hazy ridge and a slim lake across the valley, so the bough
+  // has something to be backlit against.
+  final ridge = Path()
+    ..moveTo(0, 470)
+    ..lineTo(36, 452)
+    ..lineTo(78, 462)
+    ..lineTo(118, 440)
+    ..lineTo(160, 456)
+    ..lineTo(206, 444)
+    ..lineTo(250, 458)
+    ..lineTo(292, 446)
+    ..lineTo(336, 462)
+    ..lineTo(380, 448)
+    ..lineTo(424, 460)
+    ..lineTo(480, 450)
+    ..lineTo(480, 500)
+    ..lineTo(0, 500)
+    ..close();
+  _shade(canvas, ridge, const Offset(0, 438), const Offset(0, 500), const [
+    Color(0xFFA6AD97),
+    Color(0xFF858E7C),
+  ]);
+  _stroke(canvas, (36, 452), (118, 440), const Color(0x3DF6DCAE), 1.2);
+  _shade(
+    canvas,
+    _poly([(0, 500), (480, 498), (480, 568), (0, 572)]),
+    const Offset(0, 500),
+    const Offset(0, 572),
+    const [Color(0xFFDDD4B6), Color(0xFFB9C1A2), Color(0xFF96A38C)],
+    const [0, .48, 1],
+  );
+  final blossomReflection = Path()
+    ..moveTo(380, 500)
+    ..lineTo(404, 500)
+    ..lineTo(422, 566)
+    ..lineTo(362, 566)
+    ..close();
+  _shade(
+    canvas,
+    blossomReflection,
+    const Offset(392, 500),
+    const Offset(392, 566),
+    const [Color(0x3DFFF1CE), Color(0x00FFE7B4)],
+  );
+  for (final (y, x, width) in <(double, double, double)>[
+    (514, 366, 34),
+    (528, 350, 42),
+    (544, 372, 38),
+  ]) {
+    _stroke(canvas, (x, y), (x + width, y), const Color(0x24FFF1CE), 1);
+  }
+
+  _shade(
+    canvas,
+    _poly([(0, 568), (480, 548), (480, 672), (0, 672)]),
+    const Offset(0, 548),
+    const Offset(0, 672),
+    const [Color(0xFFC6AB84), Color(0xFFA68C68), Color(0xFF7C684F)],
+    const [0, .44, 1],
+  );
+  final crowns = Path()
+    ..moveTo(0, 624)
+    ..cubicTo(22, 598, 56, 592, 80, 606)
+    ..cubicTo(102, 580, 142, 580, 160, 606)
+    ..cubicTo(186, 592, 214, 596, 228, 616)
+    ..cubicTo(258, 598, 292, 600, 308, 620)
+    ..cubicTo(334, 602, 368, 604, 382, 622)
+    ..cubicTo(408, 606, 444, 608, 480, 626)
+    ..lineTo(480, 672)
+    ..lineTo(0, 672)
+    ..close();
+  _shade(canvas, crowns, const Offset(0, 590), const Offset(0, 672), const [
+    Color(0xFFB49A76),
+    Color(0xFF89735A),
+  ]);
+  // Backlit rim along the crowns.
+  _stroke(canvas, (20, 610), (78, 610), const Color(0x40F6DCAE), 1.2);
+  _stroke(canvas, (160, 610), (226, 618), const Color(0x38F6DCAE), 1.1);
+  _stroke(canvas, (310, 622), (380, 624), const Color(0x38F6DCAE), 1.1);
+  // Grass tufts on the meadow, almost dissolved by the light.
+  for (final (x, height, lean) in <(double, double, double)>[
+    (48, 20, .12),
+    (126, 26, -.08),
+    (266, 18, .16),
+    (356, 24, -.12),
+    (438, 20, .10),
+  ]) {
+    _fill(
+      canvas,
+      _leaf((x, 648), (x + height * lean, 648 - height), height * .06),
+      const Color(0x4D6B5B42),
+    );
+  }
+}
+
+// Petal water: looking down at the lake's surface; the reflected bank and sun
+// column carry the composition.
+void _paintPetalWaterFar(Canvas canvas) {
+  _shade(
+    canvas,
+    _poly([(0, 250), (480, 250), (480, 672), (0, 672)]),
+    const Offset(0, 250),
+    const Offset(0, 672),
+    const [
+      Color(0xFFE9D9B7),
+      Color(0xFFC9D2B4),
+      Color(0xFF9DB399),
+      Color(0xFF7B9680),
+      Color(0xFF5F7B69),
+    ],
+    const [0, .12, .36, .68, 1],
+  );
+  // The far bank, dark and wet, with a handful of reeds.
+  final bank = Path()
+    ..moveTo(0, 250)
+    ..lineTo(0, 238)
+    ..lineTo(34, 232)
+    ..lineTo(66, 242)
+    ..lineTo(104, 236)
+    ..lineTo(140, 244)
+    ..lineTo(176, 234)
+    ..lineTo(214, 242)
+    ..lineTo(250, 236)
+    ..lineTo(292, 243)
+    ..lineTo(326, 234)
+    ..lineTo(366, 241)
+    ..lineTo(404, 236)
+    ..lineTo(440, 243)
+    ..lineTo(480, 238)
+    ..lineTo(480, 250)
+    ..close();
+  _shade(canvas, bank, const Offset(0, 230), const Offset(0, 250), const [
+    Color(0xFF8AA081),
+    Color(0xFF5F7962),
+  ]);
+  // The bank's broken reflection just below the waterline.
+  final bankReflection = Path()
+    ..moveTo(0, 252)
+    ..cubicTo(60, 258, 120, 262, 180, 258)
+    ..cubicTo(250, 254, 320, 264, 390, 260)
+    ..cubicTo(430, 258, 460, 260, 480, 256)
+    ..lineTo(480, 286)
+    ..cubicTo(430, 294, 390, 288, 350, 292)
+    ..cubicTo(280, 298, 220, 288, 160, 294)
+    ..cubicTo(100, 300, 50, 292, 0, 296)
+    ..close();
+  _fill(canvas, bankReflection, const Color(0x4433503F));
+  // Reflected sun column: soft overlapping pools, feathered on both sides.
+  _softEllipse(
+    canvas,
+    const Offset(300, 258),
+    42,
+    13,
+    const Color(0x66FFF3D6),
+    const Color(0x00FFE7B4),
+    const [0, .44, 1],
+  );
+  for (var i = 0; i < 13; i++) {
+    final y = 266.0 + i * 18.0;
+    final half = 15 + i * 4.2;
+    _softEllipse(
+      canvas,
+      Offset(300 + math.sin(i * .74) * 4, y),
+      half,
+      18,
+      const Color(0x2EFFF1CE),
+      const Color(0x00FFE7B4),
+      const [0, .42, 1],
+    );
+  }
+  for (final (y, spread, length) in <(double, double, double)>[
+    (270, 18, 10),
+    (292, 22, 12),
+    (318, 27, 15),
+    (348, 32, 13),
+    (382, 38, 17),
+    (420, 44, 15),
+    (462, 51, 19),
+    (508, 58, 17),
+  ]) {
+    final cx = 300 + math.sin(y * .05) * 6;
+    _stroke(
+      canvas,
+      (cx - spread, y),
+      (cx - spread + length, y),
+      const Color(0x24FFF1CE),
+      1,
+    );
+    _stroke(
+      canvas,
+      (cx + spread * .15, y + 1),
+      (cx + spread * .15 + length, y + 1),
+      const Color(0x18FFF1CE),
+      1,
+    );
+  }
+  // Long, quiet reflection bands.
+  for (final (y, x, width) in <(double, double, double)>[
+    (330, 40, 130),
+    (378, 250, 180),
+    (426, 96, 210),
+    (486, 300, 160),
+    (548, 130, 230),
+    (610, 280, 150),
+  ]) {
+    _stroke(canvas, (x, y), (x + width, y), const Color(0x22E4EBCF), 1.2);
+  }
+}
+
+// Swallow sky: a hazy ridge under the cloud deck; the birds and clouds carry
+// the motion.
+void _paintSwallowSkyFar(Canvas canvas) {
+  final far = Path()
+    ..moveTo(0, 610)
+    ..lineTo(38, 594)
+    ..lineTo(84, 606)
+    ..lineTo(128, 588)
+    ..lineTo(176, 604)
+    ..lineTo(224, 592)
+    ..lineTo(270, 606)
+    ..lineTo(316, 590)
+    ..lineTo(366, 606)
+    ..lineTo(414, 594)
+    ..lineTo(480, 610)
+    ..lineTo(480, 672)
+    ..lineTo(0, 672)
+    ..close();
+  _shade(canvas, far, const Offset(0, 586), const Offset(0, 672), const [
+    Color(0xFFA8BCB3),
+    Color(0xFF8AA398),
+  ]);
+  final nearRidge = Path()
+    ..moveTo(0, 646)
+    ..cubicTo(60, 634, 120, 650, 180, 640)
+    ..cubicTo(250, 628, 320, 652, 380, 642)
+    ..cubicTo(420, 636, 460, 644, 480, 640)
+    ..lineTo(480, 672)
+    ..lineTo(0, 672)
+    ..close();
+  _shade(canvas, nearRidge, const Offset(0, 630), const Offset(0, 672), const [
+    Color(0xFF74908A),
+    Color(0xFF587470),
+  ]);
+  _stroke(canvas, (0, 646), (480, 640), const Color(0x2EF6E4C4), 1.1);
+}
+
+// Blossom near: a dark hedge line at the bottom edge, almost a silhouette.
+void _paintBlossomNear(Canvas canvas) {
+  final hedge = Path()
+    ..moveTo(0, 650)
+    ..cubicTo(48, 640, 96, 648, 140, 656)
+    ..cubicTo(196, 666, 244, 652, 292, 646)
+    ..cubicTo(340, 640, 392, 648, 432, 654)
+    ..cubicTo(452, 657, 468, 655, 480, 652)
+    ..lineTo(480, 672)
+    ..lineTo(0, 672)
+    ..close();
+  _shade(canvas, hedge, const Offset(0, 640), const Offset(0, 672), const [
+    Color(0xFF413B31),
+    Color(0xFF241F1B),
+  ]);
+  // Backlit leaf tufts along the hedge top.
+  for (final (x, y, height, lean, warm)
+      in <(double, double, double, double, double)>[
+        (18, 652, 22, .18, .2),
+        (42, 650, 16, -.12, .7),
+        (96, 648, 20, .10, .4),
+        (132, 654, 14, -.18, .9),
+        (188, 660, 18, .14, .3),
+        (236, 652, 22, -.08, .6),
+        (300, 648, 16, .16, .8),
+        (352, 646, 20, -.14, .35),
+        (412, 650, 24, .10, .7),
+        (458, 653, 16, -.16, .5),
+      ]) {
+    final tint = Color.lerp(
+      const Color(0xFF2E3A2C),
+      const Color(0xFFC9A276),
+      warm * .55,
+    )!;
+    _fill(
+      canvas,
+      _leaf((x, y), (x + height * lean, y - height), height * .07),
+      tint,
+    );
+  }
+  _stroke(canvas, (0, 651), (480, 653), const Color(0x33E2B98C), 1);
+}
+
+// Petal water near: a low bank with reeds at both bottom corners.
+void _paintPetalWaterNear(Canvas canvas) {
+  final left = Path()
+    ..moveTo(0, 636)
+    ..cubicTo(40, 642, 78, 656, 112, 672)
+    ..lineTo(0, 672)
+    ..close();
+  _shade(
+    canvas,
+    left,
+    const Offset(0, 632),
+    const Offset(0, 672),
+    const [Color(0xFF6B856C), Color(0xFF405A48), Color(0xFF243A2D)],
+    const [0, .5, 1],
+  );
+  final right = Path()
+    ..moveTo(480, 628)
+    ..cubicTo(444, 638, 410, 654, 382, 672)
+    ..lineTo(480, 672)
+    ..close();
+  _shade(
+    canvas,
+    right,
+    const Offset(480, 624),
+    const Offset(480, 672),
+    const [Color(0xFF6E886E), Color(0xFF425C49), Color(0xFF263B2E)],
+    const [0, .5, 1],
+  );
+  _stroke(canvas, (0, 637), (112, 672), const Color(0x3DE9DFBB), 1);
+  _stroke(canvas, (480, 629), (382, 672), const Color(0x3DE9DFBB), 1);
+
+  // Stepping stones at the water's edge, then a flowering branch leaning over
+  // them. Both sit in the centered content frame on wide screens.
+  for (final (cx, cy, rx, ry, tone)
+      in <(double, double, double, double, double)>[
+        (214, 588, 26, 10, .25),
+        (262, 614, 30, 11, .55),
+        (306, 642, 24, 9, .35),
+      ]) {
+    final stone = Path()
+      ..moveTo(cx - rx, cy + ry * .2)
+      ..quadraticBezierTo(cx - rx * .4, cy - ry, cx + rx * .55, cy - ry * .6)
+      ..quadraticBezierTo(cx + rx, cy - ry * .1, cx + rx, cy + ry * .3)
+      ..quadraticBezierTo(cx, cy + ry, cx - rx, cy + ry * .2)
+      ..close();
+    _fill(
+      canvas,
+      stone,
+      Color.lerp(const Color(0xFF4D5B50), const Color(0xFF6E7C6D), tone)!,
+    );
+    _stroke(
+      canvas,
+      (cx - rx * .7, cy - ry * .5),
+      (cx + rx * .5, cy - ry * .2),
+      const Color(0x33E9E2C6),
+      1.1,
+    );
+  }
+  _fill(
+    canvas,
+    _poly([(188, 596), (230, 606), (214, 616), (176, 606)]),
+    const Color(0xFF3E4F42),
+  );
+  _stroke(canvas, (26, 674), (74, 604), const Color(0xFF3C5541), 2.4);
+  _stroke(canvas, (66, 610), (108, 574), const Color(0xFF3C5541), 1.6);
+  for (final (x, y, r, head) in <(double, double, double, Color)>[
+    (60, 596, 5.2, Color(0xFFD8BE9A)),
+    (84, 578, 4.6, Color(0xFFC99FA4)),
+    (104, 566, 4.0, Color(0xFFD8BE9A)),
+    (40, 622, 4.2, Color(0xFFC99FA4)),
+  ]) {
+    for (var j = 0; j < 5; j++) {
+      final a = j * 1.2566;
+      _fill(
+        canvas,
+        _leaf((x, y), (x + math.cos(a) * r, y + math.sin(a) * r), r * .42),
+        head,
+      );
+    }
+    canvas.drawCircle(
+      Offset(x, y),
+      r * .26,
+      Paint()..color = const Color(0xFF6B4A50),
+    );
+  }
+  for (final (x, y, size, angle) in <(double, double, double, double)>[
+    (52, 620, 18, -.4),
+    (90, 592, 14, .3),
+    (118, 578, 12, -.2),
+  ]) {
+    _fill(
+      canvas,
+      _leaf(
+        (x, y),
+        (x + math.cos(angle) * size, y + math.sin(angle) * size),
+        size * .26,
+      ),
+      const Color(0xFF435C47),
+    );
+  }
+  final random = math.Random(23);
+  for (var i = 0; i < 34; i++) {
+    final leftSide = i.isEven;
+    final x = leftSide
+        ? 4 + random.nextDouble() * 96
+        : 476 - random.nextDouble() * 92;
+    final y = leftSide
+        ? 640 + (x / 112) * 30 + random.nextDouble() * 6
+        : 634 + ((480 - x) / 98) * 34 + random.nextDouble() * 6;
+    final height = 8 + random.nextDouble() * 22;
+    _fill(
+      canvas,
+      _leaf((x, y), (x + height * .12, y - height), height * .06),
+      Color.lerp(
+        const Color(0xFF2C4938),
+        const Color(0xFF5D7860),
+        random.nextDouble(),
+      )!,
+    );
+  }
+}
+
+// Swallow sky near: a treetop seen from below at the lower edge.
+void _paintSwallowSkyNear(Canvas canvas) {
   _branch(
     canvas,
-    [(-3, 624), (35, 570), (70, 512), (88, 469)],
+    [(-10, 700), (30, 646), (78, 604), (126, 576), (176, 560)],
     [
-      ((35, 570), (1, 513), 19),
-      ((35, 570), (112, 581), 18),
-      ((58, 534), (21, 470), 16),
-      ((57, 535), (124, 534), 16),
-      ((77, 496), (63, 425), 13),
-      ((77, 498), (140, 470), 12),
-      ((88, 469), (109, 421), 10),
+      ((30, 646), (68, 604), 9),
+      ((30, 646), (-4, 616), 8),
+      ((78, 604), (112, 566), 7),
+      ((78, 604), (52, 568), 8),
+      ((126, 576), (158, 542), 6),
+      ((126, 576), (104, 540), 7),
+      ((176, 560), (204, 534), 5),
     ],
-    const Color(0xFF1B382E),
-    const Color(0xAA7D996E),
-    width: 3.2,
+    const Color(0xFF26382F),
+    const Color(0x333F5D48),
+    width: 4.5,
   );
-  _shade(
-    canvas,
-    _poly([(0, 610), (160, 586), (330, 640), (480, 620), (480, 672), (0, 672)]),
-    const Offset(0, 600),
-    const Offset(0, 672),
-    const [Color(0x00122A22), Color(0x66122A22)],
-  );
-}
-
-// Night: a small moon, quiet stars and three violet ridge planes.
-void _paintNightFar(Canvas canvas) {
-  final far = Path()
-    ..moveTo(0, 399)
-    ..lineTo(68, 367)
-    ..lineTo(133, 388)
-    ..lineTo(198, 426)
-    ..lineTo(241, 411)
-    ..lineTo(314, 359)
-    ..lineTo(374, 373)
-    ..lineTo(420, 401)
-    ..lineTo(480, 390)
-    ..lineTo(480, 672)
-    ..lineTo(0, 672)
-    ..close();
-  _shade(canvas, far, const Offset(0, 345), const Offset(0, 525), const [
-    Color(0xFF4A415C),
-    Color(0xFF3A334B),
-  ]);
-  final middle = Path()
-    ..moveTo(0, 483)
-    ..cubicTo(79, 448, 133, 416, 209, 458)
-    ..cubicTo(323, 523, 383, 454, 480, 439)
-    ..lineTo(480, 672)
-    ..lineTo(0, 672)
-    ..close();
-  _fill(canvas, middle, const Color(0xFF3F354F));
-  final near = Path()
-    ..moveTo(0, 506)
-    ..cubicTo(126, 512, 157, 566, 258, 555)
-    ..cubicTo(372, 531, 397, 511, 480, 529)
-    ..lineTo(480, 672)
-    ..lineTo(0, 672)
-    ..close();
-  _shade(canvas, near, const Offset(0, 507), const Offset(0, 672), const [
-    Color(0xFF302A44),
-    Color(0xFF262139),
-  ]);
-  _shade(
-    canvas,
-    _poly([(0, 440), (190, 450), (480, 432), (480, 475), (0, 492)]),
-    const Offset(0, 440),
-    const Offset(0, 492),
-    const [Color(0x1F9C92B8), Color(0x009C92B8)],
-  );
-}
-
-void _paintNightNear(Canvas canvas) {
-  _shade(
-    canvas,
-    _poly([(0, 560), (150, 548), (330, 578), (480, 552), (480, 672), (0, 672)]),
-    const Offset(0, 555),
-    const Offset(0, 672),
-    const [Color(0xFF211C32), Color(0xFF100E1B)],
-  );
+  // Canopy leaves, kept flat so the treetop reads as a silhouette.
+  for (final (x, y, len, angle) in <(double, double, double, double)>[
+    (10, 638, 34, -.5),
+    (28, 626, 28, -.2),
+    (48, 616, 24, .1),
+    (68, 604, 20, .35),
+    (92, 590, 16, .5),
+    (118, 578, 13, .6),
+  ]) {
+    _fill(
+      canvas,
+      _leaf(
+        (x, y),
+        (x + math.cos(angle) * len, y + math.sin(angle) * len),
+        len * .30,
+      ),
+      Color.lerp(
+        const Color(0xFF2A3D33),
+        const Color(0xFF3C5645),
+        (x % 7) / 7,
+      )!,
+    );
+  }
+  _stroke(canvas, (0, 672), (120, 568), const Color(0x243C5847), 1.2);
 }

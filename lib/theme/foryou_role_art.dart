@@ -1,21 +1,37 @@
 import 'package:flutter/material.dart';
+import 'package:foryou/widgets/foryou_weather_scene.dart';
 
 /// Built-in ForYou portraits and the matching atmospheric palette slots.
 /// Stable IDs keep the choice consistent after sorting, renaming and restart.
 abstract final class ForYouRoleArt {
   static const builtInCardId = 'luna_default';
   static const skies = [
-    Color(0xFF653C35),
-    Color(0xFF2D4465),
-    Color(0xFF34564B),
-    Color(0xFF52415E),
+    Color(0xFFA6CBD5),
+    Color(0xFFB7C0D2),
+    Color(0xFFC3D9D5),
+    Color(0xFF79B2D4),
   ];
   static const horizons = [
-    Color(0xFFC28066),
-    Color(0xFF7896B3),
-    Color(0xFF87A58D),
-    Color(0xFF9D7D9F),
+    Color(0xFFF7E2B4),
+    Color(0xFFF5D3A6),
+    Color(0xFFF0DFBB),
+    Color(0xFFF4E3C8),
   ];
+
+  /// Weather scene paired with each portrait palette slot, in shot order.
+  ///
+  /// The four slots follow the spring film's storyboard and reuse the same
+  /// sky/horizon entries as the chat wash.
+  static const weatherKinds = <ForYouWeatherKind>[
+    ForYouWeatherKind.hillLake,
+    ForYouWeatherKind.blossom,
+    ForYouWeatherKind.petalWater,
+    ForYouWeatherKind.swallowSky,
+  ];
+
+  /// Weather scene for a role or group scene id (the same fold as [paletteIndex]).
+  static ForYouWeatherKind weatherKind(String sceneId) =>
+      weatherKinds[paletteIndex(sceneId)];
 
   /// Chat reuses the deck's sky and horizon at a lower intensity. The canvas
   /// comes through at both ends, so the wallpaper and user's colors still lead.
@@ -26,16 +42,18 @@ abstract final class ForYouRoleArt {
     required bool wallpaper,
   }) {
     final slot = paletteIndex(sceneId);
+    // The spring palette is far lighter than the old dusk one, so the wash
+    // stays thinner: the wallpaper and the chat text still lead.
     final upper = wallpaper
-        ? .16
+        ? .13
         : light
-        ? .24
-        : .55;
+        ? .20
+        : .42;
     final center = wallpaper
-        ? .09
+        ? .07
         : light
-        ? .16
-        : .30;
+        ? .12
+        : .24;
     return LinearGradient(
       begin: const Alignment(-.38, -1),
       end: Alignment.bottomCenter,

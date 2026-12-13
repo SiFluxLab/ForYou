@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foryou/theme/foryou_role_art.dart';
+import 'package:foryou/widgets/foryou_weather_scene.dart';
 import 'package:foryou/widgets/luna_character_avatar.dart';
 import 'package:foryou/widgets/luna_cute_controls.dart';
 
@@ -69,6 +70,25 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('palette slots follow the spring shot order', () {
+    expect(ForYouRoleArt.weatherKinds, hasLength(ForYouRoleArt.skies.length));
+    expect(ForYouRoleArt.weatherKinds, [
+      ForYouWeatherKind.hillLake,
+      ForYouWeatherKind.blossom,
+      ForYouWeatherKind.petalWater,
+      ForYouWeatherKind.swallowSky,
+    ]);
+    expect(
+      ForYouRoleArt.weatherKind(ForYouRoleArt.builtInCardId),
+      ForYouWeatherKind.hillLake,
+    );
+    final fourth = List.generate(
+      256,
+      (i) => 'slot-$i',
+    ).firstWhere((id) => ForYouRoleArt.paletteIndex(id) == 3);
+    expect(ForYouRoleArt.weatherKind(fourth), ForYouWeatherKind.swallowSky);
+  });
 
   testWidgets('the four stable palette slots all have bundled WebP data', (
     tester,

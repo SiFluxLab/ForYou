@@ -110,8 +110,8 @@ void main() {
     expect(_card(3), findsOneWidget);
     final end = _sky(tester);
     expect(end, isNot(intermediate));
-    expect(intermediate.from, ForYouWeatherKind.nightLetter);
-    expect(intermediate.to, ForYouWeatherKind.study);
+    expect(intermediate.from, ForYouWeatherKind.swallowSky);
+    expect(intermediate.to, ForYouWeatherKind.hillLake);
     expect(intermediate.progress, allOf(greaterThan(0), lessThan(1)));
     await _drag(tester, -275, kind: PointerDeviceKind.mouse);
     expect(_card(0), findsOneWidget);

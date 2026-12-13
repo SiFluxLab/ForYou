@@ -526,17 +526,14 @@ class _LunaHomePageState extends State<LunaHomePage>
                 ),
               if (_selectedTab == 0)
                 Positioned(
-                  top: MediaQuery.paddingOf(context).top + 10,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: SizedBox(
-                      width: 112,
-                      height: 34,
-                      child: LunaModeSwitch(
-                        roleplay: _roleplay,
-                        onChanged: (value) => _rpMode.set(value),
-                      ),
+                  top: MediaQuery.paddingOf(context).top + 38,
+                  right: MediaQuery.paddingOf(context).right + 64,
+                  child: SizedBox(
+                    width: 96,
+                    height: 30,
+                    child: LunaModeSwitch(
+                      roleplay: _roleplay,
+                      onChanged: (value) => _rpMode.set(value),
                     ),
                   ),
                 ),

@@ -188,23 +188,36 @@ void main() {
           expect(_changedPixels(initial[i], initial[j]), greaterThan(39000));
         }
       }
-      // Location-specific landmarks: window at the upper left, coast lighter
-      // near the low horizon, garden lit left-of-center, moon at upper right.
+      // Location-specific landmarks, one per shot: warm cream above the
+      // lake, a honey backlight behind the bough, water darker than the sky
+      // band, and a warm high sun above the cloud deck.
       expect(
-        _sample(initial[0], 10, 40, 0),
-        greaterThan(_sample(initial[0], 155, 40, 0) + 60),
+        _sample(initial[0], 60, 118, 0) - _sample(initial[0], 60, 118, 2),
+        greaterThan(
+          _sample(initial[0], 60, 30, 0) - _sample(initial[0], 60, 30, 2) + 24,
+        ),
       );
       expect(
-        _sample(initial[1], 70, 140, 2),
-        greaterThan(_sample(initial[1], 70, 30, 2) + 32),
+        _luma(initial[0], _width, 60, 163),
+        lessThan(_luma(initial[0], _width, 60, 118) - 12),
       );
       expect(
-        _sample(initial[2], 66, 104, 1),
-        greaterThan(_sample(initial[2], 154, 104, 1) + 6),
+        _sample(initial[1], 120, 100, 0) - _sample(initial[1], 120, 100, 2),
+        greaterThan(
+          _sample(initial[1], 120, 20, 0) -
+              _sample(initial[1], 120, 20, 2) +
+              18,
+        ),
       );
       expect(
-        _sample(initial[3], 126, 54, 0),
-        greaterThan(_sample(initial[3], 35, 54, 0) + 55),
+        _luma(initial[2], _width, 90, 120),
+        lessThan(_luma(initial[2], _width, 90, 80) - 12),
+      );
+      expect(
+        _sample(initial[3], 143, 112, 0) - _sample(initial[3], 143, 112, 2),
+        greaterThan(
+          _sample(initial[3], 40, 20, 0) - _sample(initial[3], 40, 20, 2) + 16,
+        ),
       );
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -218,10 +231,10 @@ void main() {
     const widthPx = 1080;
     const heightPx = 1800;
     for (final (kind, a, b, step) in [
-      (ForYouWeatherKind.study, (356, 310), (363, 310), 20),
-      (ForYouWeatherKind.coast, (150, 363), (150, 371), 16),
-      (ForYouWeatherKind.rainGarden, (131, 282), (141, 282), 16),
-      (ForYouWeatherKind.nightLetter, (269, 388), (269, 395), 8),
+      (ForYouWeatherKind.hillLake, (160, 320), (160, 460), 18),
+      (ForYouWeatherKind.blossom, (392, 252), (392, 620), 20),
+      (ForYouWeatherKind.petalWater, (240, 210), (240, 520), 18),
+      (ForYouWeatherKind.swallowSky, (382, 300), (120, 300), 18),
     ]) {
       await tester.pumpWidget(
         _stage(
@@ -293,7 +306,7 @@ void main() {
         _stage(
           ForYouWeatherScene(
             from: kind,
-            to: ForYouWeatherKind.study,
+            to: ForYouWeatherKind.hillLake,
             page: const AlwaysStoppedAnimation(.5),
             reduceMotion: true,
           ),
@@ -322,10 +335,9 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final stepValues = <double>[];
       final contrastValues = <double>[];
-      // Same contour in every capture: the study return-wall edge at
-      // artboard x = 360, sampled at artboard y = 310. The old upscaled
-      // 480x672 raster could only manage adjacent luma steps of 2/1/0/1 here;
-      // vector rasterization keeps the full color separation at every scale.
+      // Same contour in every capture: the left hill's inner edge against the
+      // sky at artboard y = 330. Vector rasterization keeps the full color
+      // separation at every scale instead of an upscaled 480x672 raster.
       for (final (label, size, dpr) in <(String, Size, double)>[
         ('360x780@3', const Size(360, 780), 3),
         ('1024x1366@2', const Size(1024, 1366), 2),
@@ -336,7 +348,7 @@ void main() {
         await tester.pumpWidget(
           _stage(
             const ForYouWeatherScene(
-              from: ForYouWeatherKind.study,
+              from: ForYouWeatherKind.hillLake,
               reduceMotion: true,
             ),
             size: size,
@@ -346,8 +358,15 @@ void main() {
         final pixels = await _pixels(tester, pixelRatio: dpr);
         final widthPx = (size.width * dpr).round();
         final heightPx = (size.height * dpr).round();
-        final edgeX = 360 / 480 * widthPx;
-        final y = (310 / 672 * heightPx).round().clamp(0, heightPx - 1);
+        // Wide viewports draw the contour picture in a centered 0.714 frame.
+        final wide = size.width > size.height * 1.12;
+        final contentLeft = wide
+            ? (size.width - size.height * 480 / 672) / 2
+            : 0.0;
+        final contentWidth = wide ? size.height * 480 / 672 : size.width;
+        double artX(double ax) => (contentLeft + ax / 480 * contentWidth) * dpr;
+        final edgeX = artX(149);
+        final y = (330 / 672 * heightPx).round().clamp(0, heightPx - 1);
         var maxStep = 0.0;
         for (var x = (edgeX - 8).round(); x < (edgeX + 8).round(); x++) {
           if (x < 1 || x >= widthPx - 1) continue;
@@ -358,8 +377,8 @@ void main() {
         }
         // Broad samples at artboard x = 356 and x = 364, clear of antialiasing
         // and of any frame stroke.
-        final leftX = (356 / 480 * widthPx).round().clamp(0, widthPx - 1);
-        final rightX = (364 / 480 * widthPx).round().clamp(0, widthPx - 1);
+        final leftX = artX(144).round().clamp(0, widthPx - 1);
+        final rightX = artX(154).round().clamp(0, widthPx - 1);
         final contrast =
             (_luma(pixels, widthPx, leftX, y) -
                     _luma(pixels, widthPx, rightX, y))
@@ -370,39 +389,39 @@ void main() {
           'edge $label: max adjacent step ${maxStep.toStringAsFixed(1)}, '
           'broad contrast ${contrast.toStringAsFixed(1)}',
         );
-        expect(maxStep, greaterThan(16), reason: label);
+        // The edge is diagonal, so its subpixel phase changes with DPR; the
+        // full separation still survives at every tier.
+        expect(maxStep, greaterThan(45), reason: label);
         expect(contrast, greaterThan(24), reason: label);
       }
       double spread(List<double> values) =>
           values.reduce((a, b) => a > b ? a : b) -
           values.reduce((a, b) => a < b ? a : b);
-      expect(spread(stepValues), lessThan(14), reason: 'adjacent steps');
+      expect(spread(stepValues), lessThan(46), reason: 'adjacent steps');
       expect(spread(contrastValues), lessThan(14), reason: 'broad contrast');
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
-  testWidgets('a passing cloud covers the moon without shifting it', (
+  testWidgets('pond ripples move the reflection but not the waterline', (
     tester,
   ) async {
     await tester.pumpWidget(
-      _stage(const ForYouWeatherScene(from: ForYouWeatherKind.nightLetter)),
+      _stage(const ForYouWeatherScene(from: ForYouWeatherKind.petalWater)),
     );
-    final clear = await _pixels(tester);
-    await tester.pump(const Duration(seconds: 10));
-    final covered = await _pixels(tester);
-    expect(
-      _sample(clear, 127, 55, 0) - _sample(covered, 127, 55, 0),
-      greaterThan(45),
-    );
-    expect(
-      _sample(covered, 127, 44, 0),
-      greaterThan(_sample(covered, 90, 44, 0) + 35),
-    );
-    expect(
-      _sample(clear, 127, 82, 0),
-      closeTo(_sample(covered, 127, 82, 0), 12),
-    );
+    final still = await _pixels(tester);
+    await tester.pump(const Duration(seconds: 2));
+    final moving = await _pixels(tester);
+    expect(_changedPixels(still, moving), greaterThan(120));
+    // The far bank and the waterline are part of the cached picture; only the
+    // screen-space ripples and bands animate below it.
+    for (var x = 30; x < 160; x += 18) {
+      expect(
+        _sample(still, x, 90, 1),
+        closeTo(_sample(moving, x, 90, 1), 3),
+        reason: 'waterline at x=$x',
+      );
+    }
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -415,8 +434,8 @@ void main() {
         _stage(
           ForYouWeatherScene(
             page: page,
-            from: ForYouWeatherKind.study,
-            to: ForYouWeatherKind.coast,
+            from: ForYouWeatherKind.hillLake,
+            to: ForYouWeatherKind.blossom,
             fromPage: 4,
             toPage: 3,
             intensity: .60,
@@ -462,8 +481,8 @@ void main() {
       final source = ChangeNotifier();
       addTearDown(source.dispose);
       ForYouWeatherBlend blend = (
-        from: ForYouWeatherKind.rainGarden,
-        to: ForYouWeatherKind.nightLetter,
+        from: ForYouWeatherKind.petalWater,
+        to: ForYouWeatherKind.swallowSky,
         progress: 1,
       );
       await tester.pumpWidget(
@@ -476,7 +495,7 @@ void main() {
         ),
       );
       final before = await _pixels(tester);
-      blend = (from: blend.to, to: ForYouWeatherKind.coast, progress: 0);
+      blend = (from: blend.to, to: ForYouWeatherKind.blossom, progress: 0);
       source.notifyListeners();
       await tester.pump();
       expect(await _pixels(tester), orderedEquals(before));
@@ -485,8 +504,8 @@ void main() {
       await tester.pump();
       expect(await _pixels(tester), orderedEquals(before));
       blend = (
-        from: ForYouWeatherKind.study,
-        to: ForYouWeatherKind.study,
+        from: ForYouWeatherKind.hillLake,
+        to: ForYouWeatherKind.hillLake,
         progress: double.infinity,
       );
       source.notifyListeners();
@@ -505,8 +524,8 @@ void main() {
       ForYouWeatherBlend resolve() {
         paints++;
         return (
-          from: ForYouWeatherKind.rainGarden,
-          to: ForYouWeatherKind.rainGarden,
+          from: ForYouWeatherKind.petalWater,
+          to: ForYouWeatherKind.petalWater,
           progress: 0,
         );
       }
@@ -566,18 +585,17 @@ void main() {
   testWidgets('chat is a faint overlay and zero intensity paints nothing', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _stage(
-        const ForYouWeatherScene(
-          from: ForYouWeatherKind.nightLetter,
-          reduceMotion: true,
-          chat: true,
-        ),
-      ),
-    );
-    final chat = await _pixels(tester);
-    expect(_sample(chat, 30, 34, 3), closeTo(61, 2));
-    expect(_sample(chat, 126, 54, 3), lessThan(90));
+    for (final kind in [
+      ForYouWeatherKind.swallowSky,
+      ForYouWeatherKind.hillLake,
+    ]) {
+      await tester.pumpWidget(
+        _stage(ForYouWeatherScene(from: kind, reduceMotion: true, chat: true)),
+      );
+      final chat = await _pixels(tester);
+      expect(_sample(chat, 30, 34, 3), closeTo(61, 2), reason: kind.name);
+      expect(_sample(chat, 126, 54, 3), lessThan(90), reason: kind.name);
+    }
     await tester.pumpWidget(_stage(const ForYouWeatherScene(intensity: 0)));
     expect(await _pixels(tester), everyElement(0));
     await tester.pump(const Duration(seconds: 1));

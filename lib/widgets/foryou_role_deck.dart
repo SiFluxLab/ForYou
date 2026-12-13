@@ -228,8 +228,8 @@ class _ForYouRoleDeckState extends State<ForYouRoleDeck> {
                 final page = reduced ? _page.roundToDouble() : _page;
                 if (_count == 0 || !page.isFinite) {
                   return (
-                    from: ForYouWeatherKind.study,
-                    to: ForYouWeatherKind.study,
+                    from: ForYouWeatherKind.hillLake,
+                    to: ForYouWeatherKind.hillLake,
                     progress: 0.0,
                   );
                 }

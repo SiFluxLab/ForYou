@@ -9,3 +9,10 @@ Bundled third-party assets:
 - MiSans (c) Xiaomi, free for commercial use.
 - Nunito (c) The Nunito Project Authors, SIL Open Font License 1.1.
 - Tabler Icons (c) Paweł Kuna, MIT License.
+
+Roleplay design note:
+The roleplay stage (scene state, lore index, branch/rewrite, off-stage compaction)
+is implemented from scratch in Rust and Dart for ForYou. Its product structure was
+informed by studying the public "Liyuan" repository (PolyForm Noncommercial); the
+Rust and Dart implementation is independent and no TypeScript was copied.
+No Liyuan source code, prompts or assets are included in this repository.

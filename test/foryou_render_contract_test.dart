@@ -228,8 +228,8 @@ void main() {
               resolve: () {
                 paints++;
                 return (
-                  from: ForYouWeatherKind.study,
-                  to: ForYouWeatherKind.coast,
+                  from: ForYouWeatherKind.hillLake,
+                  to: ForYouWeatherKind.blossom,
                   progress: page.value,
                 );
               },
