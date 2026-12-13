@@ -13,6 +13,7 @@ import 'api/private_chat.dart';
 import 'api/proactive.dart';
 import 'api/provider_config.dart';
 import 'api/reply_delivery.dart';
+import 'api/rp.dart';
 import 'api/stickers.dart';
 
 import 'dart:async';
@@ -198,6 +199,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecallDirectiveDto dco_decode_box_autoadd_recall_directive_dto(dynamic raw);
+
+  @protected
+  RpLoreDto dco_decode_box_autoadd_rp_lore_dto(dynamic raw);
+
+  @protected
+  RpRecapDto dco_decode_box_autoadd_rp_recap_dto(dynamic raw);
+
+  @protected
+  RpSceneDto dco_decode_box_autoadd_rp_scene_dto(dynamic raw);
 
   @protected
   SceneDraftRequestDto dco_decode_box_autoadd_scene_draft_request_dto(
@@ -488,6 +498,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReplyTargetInput> dco_decode_list_reply_target_input(dynamic raw);
 
   @protected
+  List<RpCharacterStateDto> dco_decode_list_rp_character_state_dto(dynamic raw);
+
+  @protected
+  List<RpChoiceDto> dco_decode_list_rp_choice_dto(dynamic raw);
+
+  @protected
+  List<RpFlagDto> dco_decode_list_rp_flag_dto(dynamic raw);
+
+  @protected
+  List<RpLoreDto> dco_decode_list_rp_lore_dto(dynamic raw);
+
+  @protected
+  List<RpRosterEntryDto> dco_decode_list_rp_roster_entry_dto(dynamic raw);
+
+  @protected
+  List<RpSceneDto> dco_decode_list_rp_scene_dto(dynamic raw);
+
+  @protected
+  List<RpTurnDto> dco_decode_list_rp_turn_dto(dynamic raw);
+
+  @protected
   List<StickerDto> dco_decode_list_sticker_dto(dynamic raw);
 
   @protected
@@ -626,6 +657,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RecallDirectiveDto? dco_decode_opt_box_autoadd_recall_directive_dto(
     dynamic raw,
   );
+
+  @protected
+  RpRecapDto? dco_decode_opt_box_autoadd_rp_recap_dto(dynamic raw);
+
+  @protected
+  RpSceneDto? dco_decode_opt_box_autoadd_rp_scene_dto(dynamic raw);
 
   @protected
   ShortFollowupDto? dco_decode_opt_box_autoadd_short_followup_dto(dynamic raw);
@@ -781,6 +818,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReplyTypingRhythm dco_decode_reply_typing_rhythm(dynamic raw);
+
+  @protected
+  RpCharacterStateDto dco_decode_rp_character_state_dto(dynamic raw);
+
+  @protected
+  RpChoiceDto dco_decode_rp_choice_dto(dynamic raw);
+
+  @protected
+  RpCompactDto dco_decode_rp_compact_dto(dynamic raw);
+
+  @protected
+  RpFlagDto dco_decode_rp_flag_dto(dynamic raw);
+
+  @protected
+  RpLoreDto dco_decode_rp_lore_dto(dynamic raw);
+
+  @protected
+  RpOutcomeDto dco_decode_rp_outcome_dto(dynamic raw);
+
+  @protected
+  RpRecapDto dco_decode_rp_recap_dto(dynamic raw);
+
+  @protected
+  RpRosterDto dco_decode_rp_roster_dto(dynamic raw);
+
+  @protected
+  RpRosterEntryDto dco_decode_rp_roster_entry_dto(dynamic raw);
+
+  @protected
+  RpSceneDto dco_decode_rp_scene_dto(dynamic raw);
+
+  @protected
+  RpStateDto dco_decode_rp_state_dto(dynamic raw);
+
+  @protected
+  RpTurnDto dco_decode_rp_turn_dto(dynamic raw);
 
   @protected
   SceneDraftRequestDto dco_decode_scene_draft_request_dto(dynamic raw);
@@ -1009,6 +1082,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RecallDirectiveDto sse_decode_box_autoadd_recall_directive_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  RpLoreDto sse_decode_box_autoadd_rp_lore_dto(SseDeserializer deserializer);
+
+  @protected
+  RpRecapDto sse_decode_box_autoadd_rp_recap_dto(SseDeserializer deserializer);
+
+  @protected
+  RpSceneDto sse_decode_box_autoadd_rp_scene_dto(SseDeserializer deserializer);
 
   @protected
   SceneDraftRequestDto sse_decode_box_autoadd_scene_draft_request_dto(
@@ -1385,6 +1467,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<RpCharacterStateDto> sse_decode_list_rp_character_state_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RpChoiceDto> sse_decode_list_rp_choice_dto(SseDeserializer deserializer);
+
+  @protected
+  List<RpFlagDto> sse_decode_list_rp_flag_dto(SseDeserializer deserializer);
+
+  @protected
+  List<RpLoreDto> sse_decode_list_rp_lore_dto(SseDeserializer deserializer);
+
+  @protected
+  List<RpRosterEntryDto> sse_decode_list_rp_roster_entry_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RpSceneDto> sse_decode_list_rp_scene_dto(SseDeserializer deserializer);
+
+  @protected
+  List<RpTurnDto> sse_decode_list_rp_turn_dto(SseDeserializer deserializer);
+
+  @protected
   List<StickerDto> sse_decode_list_sticker_dto(SseDeserializer deserializer);
 
   @protected
@@ -1549,6 +1656,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecallDirectiveDto? sse_decode_opt_box_autoadd_recall_directive_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RpRecapDto? sse_decode_opt_box_autoadd_rp_recap_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RpSceneDto? sse_decode_opt_box_autoadd_rp_scene_dto(
     SseDeserializer deserializer,
   );
 
@@ -1770,6 +1887,44 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReplyTypingRhythm sse_decode_reply_typing_rhythm(
     SseDeserializer deserializer,
   );
+
+  @protected
+  RpCharacterStateDto sse_decode_rp_character_state_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RpChoiceDto sse_decode_rp_choice_dto(SseDeserializer deserializer);
+
+  @protected
+  RpCompactDto sse_decode_rp_compact_dto(SseDeserializer deserializer);
+
+  @protected
+  RpFlagDto sse_decode_rp_flag_dto(SseDeserializer deserializer);
+
+  @protected
+  RpLoreDto sse_decode_rp_lore_dto(SseDeserializer deserializer);
+
+  @protected
+  RpOutcomeDto sse_decode_rp_outcome_dto(SseDeserializer deserializer);
+
+  @protected
+  RpRecapDto sse_decode_rp_recap_dto(SseDeserializer deserializer);
+
+  @protected
+  RpRosterDto sse_decode_rp_roster_dto(SseDeserializer deserializer);
+
+  @protected
+  RpRosterEntryDto sse_decode_rp_roster_entry_dto(SseDeserializer deserializer);
+
+  @protected
+  RpSceneDto sse_decode_rp_scene_dto(SseDeserializer deserializer);
+
+  @protected
+  RpStateDto sse_decode_rp_state_dto(SseDeserializer deserializer);
+
+  @protected
+  RpTurnDto sse_decode_rp_turn_dto(SseDeserializer deserializer);
 
   @protected
   SceneDraftRequestDto sse_decode_scene_draft_request_dto(
@@ -2046,6 +2201,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_recall_directive_dto(
     RecallDirectiveDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rp_lore_dto(
+    RpLoreDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rp_recap_dto(
+    RpRecapDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rp_scene_dto(
+    RpSceneDto self,
     SseSerializer serializer,
   );
 
@@ -2536,6 +2709,48 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_rp_character_state_dto(
+    List<RpCharacterStateDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rp_choice_dto(
+    List<RpChoiceDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rp_flag_dto(
+    List<RpFlagDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rp_lore_dto(
+    List<RpLoreDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rp_roster_entry_dto(
+    List<RpRosterEntryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rp_scene_dto(
+    List<RpSceneDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rp_turn_dto(
+    List<RpTurnDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_sticker_dto(
     List<StickerDto> self,
     SseSerializer serializer,
@@ -2742,6 +2957,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_recall_directive_dto(
     RecallDirectiveDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_rp_recap_dto(
+    RpRecapDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_rp_scene_dto(
+    RpSceneDto? self,
     SseSerializer serializer,
   );
 
@@ -3022,6 +3249,48 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_rp_character_state_dto(
+    RpCharacterStateDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rp_choice_dto(RpChoiceDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rp_compact_dto(RpCompactDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rp_flag_dto(RpFlagDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rp_lore_dto(RpLoreDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rp_outcome_dto(RpOutcomeDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rp_recap_dto(RpRecapDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rp_roster_dto(RpRosterDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rp_roster_entry_dto(
+    RpRosterEntryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_rp_scene_dto(RpSceneDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rp_state_dto(RpStateDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rp_turn_dto(RpTurnDto self, SseSerializer serializer);
+
+  @protected
   void sse_encode_scene_draft_request_dto(
     SceneDraftRequestDto self,
     SseSerializer serializer,
@@ -3101,7 +3370,7 @@ class RustLibWire implements BaseWire {
 
   late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPrivateChatDatabasePtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-        'frbgen_luna_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPrivateChatDatabase',
+        'frbgen_foryou_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPrivateChatDatabase',
       );
   late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPrivateChatDatabase =
       _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPrivateChatDatabasePtr
@@ -3118,7 +3387,7 @@ class RustLibWire implements BaseWire {
 
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPrivateChatDatabasePtr =
       _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
-        'frbgen_luna_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPrivateChatDatabase',
+        'frbgen_foryou_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPrivateChatDatabase',
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPrivateChatDatabase =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPrivateChatDatabasePtr

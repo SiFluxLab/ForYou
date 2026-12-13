@@ -6,6 +6,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foryou/luna_home_page.dart';
+import 'package:foryou/rp/rp_models.dart';
+import 'package:foryou/rp/rp_store.dart';
+import 'package:foryou/screens/rp_home_screen.dart';
+import 'package:foryou/screens/rp_stage_screen.dart';
 import 'package:foryou/screens/customize_screen.dart';
 import 'package:foryou/screens/image_model_screen.dart';
 import 'package:foryou/screens/model_config_controls.dart';
@@ -62,7 +66,46 @@ void main() {
       refreshFailed: false,
     ));
     addTearDown(models.dispose);
+    final rpStore = FakeRpStore();
+    final scene = rpStore.seedScene(title: '雨夜书房', world: '一场没停的雨，一间只亮着一盏灯的书房。');
+    rpStore.seedState(
+      scene.id,
+      const RpState(
+        time: '深夜 23:40',
+        location: '旧书店 · 二层',
+        characters: {
+          '林晚': RpCharacterState(
+            name: '林晚',
+            affinity: 42,
+            status: 'quiet',
+            notes: '把伞留在了门口。',
+            at: '旧书店 · 二层',
+          ),
+        },
+        inventory: ['一把湿透的伞', '没有寄出的信'],
+        plotThreads: ['信是谁写的'],
+        roster: RpRoster(
+          characters: [RpRosterEntry(name: '林晚', firstSeenMs: 1)],
+          places: [RpRosterEntry(name: '旧书店', firstSeenMs: 1)],
+          items: [RpRosterEntry(name: '未寄出的信', firstSeenMs: 1)],
+          events: [RpRosterEntry(name: '雨夜重逢', firstSeenMs: 1)],
+        ),
+      ),
+    );
+    rpStore.seedRecap(scene.id, summary: '此前你们在雨里见过一面，旧书房的灯还亮着。', coversThrough: 3);
+    rpStore.seedTurn(scene.id, kind: RpTurnKind.user, text: '你还在等那封信吗？');
+    rpStore.seedTurn(
+      scene.id,
+      kind: RpTurnKind.assistant,
+      text: '林晚把灯芯挑亮了一点，雨声忽然显得很远。\n\n“等。等到它自己愿意被读。”',
+      choices: const [
+        RpChoice(id: 'c1', label: '把信推到她面前'),
+        RpChoice(id: 'c2', label: '先问她冷不冷'),
+      ],
+    );
     final pages = <String, Widget Function()>{
+      'rp-home': () => RpHomeScreen(store: rpStore, embedded: true),
+      'rp-stage': () => RpStageScreen(store: rpStore, scene: scene),
       for (final kind in ForYouWeatherKind.values)
         kind.name: () => ForYouWeatherScene(from: kind, reduceMotion: true),
       'home': () => const LunaHomePage(),

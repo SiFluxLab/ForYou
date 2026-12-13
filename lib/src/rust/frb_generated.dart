@@ -13,6 +13,7 @@ import 'api/private_chat.dart';
 import 'api/proactive.dart';
 import 'api/provider_config.dart';
 import 'api/reply_delivery.dart';
+import 'api/rp.dart';
 import 'api/stickers.dart';
 
 import 'dart:async';
@@ -79,7 +80,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -2008195720;
+  int get rustContentHash => 554852725;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -625,6 +626,82 @@ abstract class RustLibApi extends BaseApi {
     required ReplyAttention attention,
     required int characters,
     required int photos,
+  });
+
+  Future<String> crateApiRpRpBranch({
+    required String sceneId,
+    required String fromTurnId,
+  });
+
+  Future<RpCharacterStateDto> crateApiRpRpCharacterStateDtoDefault();
+
+  Future<RpCompactDto> crateApiRpRpCompact({required String sceneId});
+
+  Future<RpSceneDto> crateApiRpRpCreateScene({
+    required String cardId,
+    required String title,
+    required String world,
+  });
+
+  Future<void> crateApiRpRpDeleteScene({required String sceneId});
+
+  Future<RpFlagDto> crateApiRpRpFlagDtoDefault();
+
+  Future<List<RpSceneDto>> crateApiRpRpListScenes();
+
+  Future<void> crateApiRpRpLoreDelete({
+    required String sceneId,
+    required String loreId,
+  });
+
+  Future<List<RpLoreDto>> crateApiRpRpLoreList({required String sceneId});
+
+  Future<RpLoreDto> crateApiRpRpLoreSave({required RpLoreDto lore});
+
+  Future<List<RpLoreDto>> crateApiRpRpLoreSearch({
+    required String sceneId,
+    required String query,
+  });
+
+  Future<String> crateApiRpRpModeGet();
+
+  Future<void> crateApiRpRpModeSet({required String mode});
+
+  Future<RpStateDto> crateApiRpRpPatchState({
+    required String sceneId,
+    required String patchJson,
+  });
+
+  Future<RpRecapDto?> crateApiRpRpRecap({required String sceneId});
+
+  Future<RpOutcomeDto> crateApiRpRpRewrite({
+    required String sceneId,
+    required String turnId,
+    required String instruction,
+    int? requestId,
+  });
+
+  Future<RpRosterDto> crateApiRpRpRosterDtoDefault();
+
+  Future<RpRosterEntryDto> crateApiRpRpRosterEntryDtoDefault();
+
+  Future<RpSceneDto?> crateApiRpRpScene({required String sceneId});
+
+  Future<RpOutcomeDto> crateApiRpRpSend({
+    required String sceneId,
+    required String text,
+    String? directorNote,
+    int? requestId,
+  });
+
+  Future<RpStateDto> crateApiRpRpState({required String sceneId});
+
+  Future<RpStateDto> crateApiRpRpStateDtoDefault();
+
+  Future<List<RpTurnDto>> crateApiRpRpTurns({
+    required String sceneId,
+    String? branchId,
+    required int limit,
   });
 
   Future<AppSettingsDto> crateApiProviderConfigSaveAppSettings({
@@ -4697,6 +4774,709 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<String> crateApiRpRpBranch({
+    required String sceneId,
+    required String fromTurnId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sceneId, serializer);
+          sse_encode_String(fromTurnId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 114,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpBranchConstMeta,
+        argValues: [sceneId, fromTurnId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpBranchConstMeta => const TaskConstMeta(
+    debugName: "rp_branch",
+    argNames: ["sceneId", "fromTurnId"],
+  );
+
+  @override
+  Future<RpCharacterStateDto> crateApiRpRpCharacterStateDtoDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 115,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_character_state_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRpRpCharacterStateDtoDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpCharacterStateDtoDefaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "rp_character_state_dto_default",
+        argNames: [],
+      );
+
+  @override
+  Future<RpCompactDto> crateApiRpRpCompact({required String sceneId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sceneId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 116,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_compact_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpCompactConstMeta,
+        argValues: [sceneId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpCompactConstMeta =>
+      const TaskConstMeta(debugName: "rp_compact", argNames: ["sceneId"]);
+
+  @override
+  Future<RpSceneDto> crateApiRpRpCreateScene({
+    required String cardId,
+    required String title,
+    required String world,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(cardId, serializer);
+          sse_encode_String(title, serializer);
+          sse_encode_String(world, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 117,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_scene_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpCreateSceneConstMeta,
+        argValues: [cardId, title, world],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpCreateSceneConstMeta => const TaskConstMeta(
+    debugName: "rp_create_scene",
+    argNames: ["cardId", "title", "world"],
+  );
+
+  @override
+  Future<void> crateApiRpRpDeleteScene({required String sceneId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sceneId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 118,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpDeleteSceneConstMeta,
+        argValues: [sceneId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpDeleteSceneConstMeta =>
+      const TaskConstMeta(debugName: "rp_delete_scene", argNames: ["sceneId"]);
+
+  @override
+  Future<RpFlagDto> crateApiRpRpFlagDtoDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 119,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_flag_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRpRpFlagDtoDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpFlagDtoDefaultConstMeta =>
+      const TaskConstMeta(debugName: "rp_flag_dto_default", argNames: []);
+
+  @override
+  Future<List<RpSceneDto>> crateApiRpRpListScenes() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 120,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_rp_scene_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpListScenesConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpListScenesConstMeta =>
+      const TaskConstMeta(debugName: "rp_list_scenes", argNames: []);
+
+  @override
+  Future<void> crateApiRpRpLoreDelete({
+    required String sceneId,
+    required String loreId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sceneId, serializer);
+          sse_encode_String(loreId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 121,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpLoreDeleteConstMeta,
+        argValues: [sceneId, loreId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpLoreDeleteConstMeta => const TaskConstMeta(
+    debugName: "rp_lore_delete",
+    argNames: ["sceneId", "loreId"],
+  );
+
+  @override
+  Future<List<RpLoreDto>> crateApiRpRpLoreList({required String sceneId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sceneId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 122,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_rp_lore_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpLoreListConstMeta,
+        argValues: [sceneId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpLoreListConstMeta =>
+      const TaskConstMeta(debugName: "rp_lore_list", argNames: ["sceneId"]);
+
+  @override
+  Future<RpLoreDto> crateApiRpRpLoreSave({required RpLoreDto lore}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_rp_lore_dto(lore, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 123,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_lore_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpLoreSaveConstMeta,
+        argValues: [lore],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpLoreSaveConstMeta =>
+      const TaskConstMeta(debugName: "rp_lore_save", argNames: ["lore"]);
+
+  @override
+  Future<List<RpLoreDto>> crateApiRpRpLoreSearch({
+    required String sceneId,
+    required String query,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sceneId, serializer);
+          sse_encode_String(query, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 124,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_rp_lore_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpLoreSearchConstMeta,
+        argValues: [sceneId, query],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpLoreSearchConstMeta => const TaskConstMeta(
+    debugName: "rp_lore_search",
+    argNames: ["sceneId", "query"],
+  );
+
+  @override
+  Future<String> crateApiRpRpModeGet() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 125,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpModeGetConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpModeGetConstMeta =>
+      const TaskConstMeta(debugName: "rp_mode_get", argNames: []);
+
+  @override
+  Future<void> crateApiRpRpModeSet({required String mode}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(mode, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 126,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpModeSetConstMeta,
+        argValues: [mode],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpModeSetConstMeta =>
+      const TaskConstMeta(debugName: "rp_mode_set", argNames: ["mode"]);
+
+  @override
+  Future<RpStateDto> crateApiRpRpPatchState({
+    required String sceneId,
+    required String patchJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sceneId, serializer);
+          sse_encode_String(patchJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 127,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_state_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpPatchStateConstMeta,
+        argValues: [sceneId, patchJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpPatchStateConstMeta => const TaskConstMeta(
+    debugName: "rp_patch_state",
+    argNames: ["sceneId", "patchJson"],
+  );
+
+  @override
+  Future<RpRecapDto?> crateApiRpRpRecap({required String sceneId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sceneId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 128,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_rp_recap_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpRecapConstMeta,
+        argValues: [sceneId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpRecapConstMeta =>
+      const TaskConstMeta(debugName: "rp_recap", argNames: ["sceneId"]);
+
+  @override
+  Future<RpOutcomeDto> crateApiRpRpRewrite({
+    required String sceneId,
+    required String turnId,
+    required String instruction,
+    int? requestId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sceneId, serializer);
+          sse_encode_String(turnId, serializer);
+          sse_encode_String(instruction, serializer);
+          sse_encode_opt_box_autoadd_u_32(requestId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 129,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_outcome_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpRewriteConstMeta,
+        argValues: [sceneId, turnId, instruction, requestId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpRewriteConstMeta => const TaskConstMeta(
+    debugName: "rp_rewrite",
+    argNames: ["sceneId", "turnId", "instruction", "requestId"],
+  );
+
+  @override
+  Future<RpRosterDto> crateApiRpRpRosterDtoDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 130,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_roster_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRpRpRosterDtoDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpRosterDtoDefaultConstMeta =>
+      const TaskConstMeta(debugName: "rp_roster_dto_default", argNames: []);
+
+  @override
+  Future<RpRosterEntryDto> crateApiRpRpRosterEntryDtoDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 131,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_roster_entry_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRpRpRosterEntryDtoDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpRosterEntryDtoDefaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "rp_roster_entry_dto_default",
+        argNames: [],
+      );
+
+  @override
+  Future<RpSceneDto?> crateApiRpRpScene({required String sceneId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sceneId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 132,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_rp_scene_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpSceneConstMeta,
+        argValues: [sceneId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpSceneConstMeta =>
+      const TaskConstMeta(debugName: "rp_scene", argNames: ["sceneId"]);
+
+  @override
+  Future<RpOutcomeDto> crateApiRpRpSend({
+    required String sceneId,
+    required String text,
+    String? directorNote,
+    int? requestId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sceneId, serializer);
+          sse_encode_String(text, serializer);
+          sse_encode_opt_String(directorNote, serializer);
+          sse_encode_opt_box_autoadd_u_32(requestId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 133,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_outcome_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpSendConstMeta,
+        argValues: [sceneId, text, directorNote, requestId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpSendConstMeta => const TaskConstMeta(
+    debugName: "rp_send",
+    argNames: ["sceneId", "text", "directorNote", "requestId"],
+  );
+
+  @override
+  Future<RpStateDto> crateApiRpRpState({required String sceneId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sceneId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 134,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_state_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpStateConstMeta,
+        argValues: [sceneId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpStateConstMeta =>
+      const TaskConstMeta(debugName: "rp_state", argNames: ["sceneId"]);
+
+  @override
+  Future<RpStateDto> crateApiRpRpStateDtoDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 135,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_rp_state_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRpRpStateDtoDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpStateDtoDefaultConstMeta =>
+      const TaskConstMeta(debugName: "rp_state_dto_default", argNames: []);
+
+  @override
+  Future<List<RpTurnDto>> crateApiRpRpTurns({
+    required String sceneId,
+    String? branchId,
+    required int limit,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sceneId, serializer);
+          sse_encode_opt_String(branchId, serializer);
+          sse_encode_u_32(limit, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 136,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_rp_turn_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRpRpTurnsConstMeta,
+        argValues: [sceneId, branchId, limit],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRpRpTurnsConstMeta => const TaskConstMeta(
+    debugName: "rp_turns",
+    argNames: ["sceneId", "branchId", "limit"],
+  );
+
+  @override
   Future<AppSettingsDto> crateApiProviderConfigSaveAppSettings({
     required AppSettingsDto settings,
   }) {
@@ -4708,7 +5488,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 114,
+            funcId: 137,
             port: port_,
           );
         },
@@ -4741,7 +5521,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 115,
+            funcId: 138,
             port: port_,
           );
         },
@@ -4776,7 +5556,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 116,
+            funcId: 139,
             port: port_,
           );
         },
@@ -4821,7 +5601,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 117,
+            funcId: 140,
             port: port_,
           );
         },
@@ -4886,7 +5666,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 118,
+            funcId: 141,
             port: port_,
           );
         },
@@ -4936,7 +5716,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 119,
+            funcId: 142,
             port: port_,
           );
         },
@@ -4977,7 +5757,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 120,
+            funcId: 143,
             port: port_,
           );
         },
@@ -5026,7 +5806,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 121,
+            funcId: 144,
             port: port_,
           );
         },
@@ -5065,7 +5845,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 122,
+            funcId: 145,
             port: port_,
           );
         },
@@ -5098,7 +5878,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 123,
+            funcId: 146,
             port: port_,
           );
         },
@@ -5155,7 +5935,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 124,
+            funcId: 147,
             port: port_,
           );
         },
@@ -5216,7 +5996,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 125,
+            funcId: 148,
             port: port_,
           );
         },
@@ -5251,7 +6031,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 126,
+            funcId: 149,
             port: port_,
           );
         },
@@ -5291,7 +6071,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 127,
+            funcId: 150,
             port: port_,
           );
         },
@@ -5330,7 +6110,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 128,
+            funcId: 151,
             port: port_,
           );
         },
@@ -5369,7 +6149,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 129,
+            funcId: 152,
           )!;
         },
         codec: SseCodec(
@@ -5399,7 +6179,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 130,
+            funcId: 153,
             port: port_,
           );
         },
@@ -5427,7 +6207,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 131,
+            funcId: 154,
             port: port_,
           );
         },
@@ -5457,7 +6237,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 132,
+            funcId: 155,
           )!;
         },
         codec: SseCodec(
@@ -5486,7 +6266,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 133,
+            funcId: 156,
             port: port_,
           );
         },
@@ -5520,7 +6300,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 134,
+            funcId: 157,
             port: port_,
           );
         },
@@ -5561,7 +6341,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 135,
+            funcId: 158,
             port: port_,
           );
         },
@@ -5603,7 +6383,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 136,
+            funcId: 159,
             port: port_,
           );
         },
@@ -5651,7 +6431,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 137,
+            funcId: 160,
             port: port_,
           );
         },
@@ -5694,7 +6474,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 138,
+            funcId: 161,
             port: port_,
           );
         },
@@ -5732,7 +6512,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 139,
+            funcId: 162,
             port: port_,
           );
         },
@@ -5771,7 +6551,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 140,
+            funcId: 163,
             port: port_,
           );
         },
@@ -5810,7 +6590,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 141,
+            funcId: 164,
             port: port_,
           );
         },
@@ -6189,6 +6969,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   RecallDirectiveDto dco_decode_box_autoadd_recall_directive_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_recall_directive_dto(raw);
+  }
+
+  @protected
+  RpLoreDto dco_decode_box_autoadd_rp_lore_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rp_lore_dto(raw);
+  }
+
+  @protected
+  RpRecapDto dco_decode_box_autoadd_rp_recap_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rp_recap_dto(raw);
+  }
+
+  @protected
+  RpSceneDto dco_decode_box_autoadd_rp_scene_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rp_scene_dto(raw);
   }
 
   @protected
@@ -7150,6 +7948,52 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<RpCharacterStateDto> dco_decode_list_rp_character_state_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_rp_character_state_dto)
+        .toList();
+  }
+
+  @protected
+  List<RpChoiceDto> dco_decode_list_rp_choice_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_rp_choice_dto).toList();
+  }
+
+  @protected
+  List<RpFlagDto> dco_decode_list_rp_flag_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_rp_flag_dto).toList();
+  }
+
+  @protected
+  List<RpLoreDto> dco_decode_list_rp_lore_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_rp_lore_dto).toList();
+  }
+
+  @protected
+  List<RpRosterEntryDto> dco_decode_list_rp_roster_entry_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_rp_roster_entry_dto).toList();
+  }
+
+  @protected
+  List<RpSceneDto> dco_decode_list_rp_scene_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_rp_scene_dto).toList();
+  }
+
+  @protected
+  List<RpTurnDto> dco_decode_list_rp_turn_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_rp_turn_dto).toList();
+  }
+
+  @protected
   List<StickerDto> dco_decode_list_sticker_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_sticker_dto).toList();
@@ -7523,6 +8367,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return raw == null
         ? null
         : dco_decode_box_autoadd_recall_directive_dto(raw);
+  }
+
+  @protected
+  RpRecapDto? dco_decode_opt_box_autoadd_rp_recap_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_rp_recap_dto(raw);
+  }
+
+  @protected
+  RpSceneDto? dco_decode_opt_box_autoadd_rp_scene_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_rp_scene_dto(raw);
   }
 
   @protected
@@ -8080,6 +8936,185 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReplyTypingRhythm dco_decode_reply_typing_rhythm(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return ReplyTypingRhythm.values[raw as int];
+  }
+
+  @protected
+  RpCharacterStateDto dco_decode_rp_character_state_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return RpCharacterStateDto(
+      name: dco_decode_String(arr[0]),
+      affinity: dco_decode_i_32(arr[1]),
+      status: dco_decode_String(arr[2]),
+      notes: dco_decode_String(arr[3]),
+      at: dco_decode_String(arr[4]),
+    );
+  }
+
+  @protected
+  RpChoiceDto dco_decode_rp_choice_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return RpChoiceDto(
+      id: dco_decode_String(arr[0]),
+      label: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  RpCompactDto dco_decode_rp_compact_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return RpCompactDto(
+      compacted: dco_decode_bool(arr[0]),
+      message: dco_decode_String(arr[1]),
+      summary: dco_decode_String(arr[2]),
+      coversThroughTurnId: dco_decode_opt_String(arr[3]),
+      archivedTurns: dco_decode_u_32(arr[4]),
+      error: dco_decode_opt_String(arr[5]),
+    );
+  }
+
+  @protected
+  RpFlagDto dco_decode_rp_flag_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return RpFlagDto(
+      name: dco_decode_String(arr[0]),
+      value: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  RpLoreDto dco_decode_rp_lore_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return RpLoreDto(
+      id: dco_decode_String(arr[0]),
+      sceneId: dco_decode_String(arr[1]),
+      title: dco_decode_String(arr[2]),
+      keys: dco_decode_list_String(arr[3]),
+      content: dco_decode_String(arr[4]),
+      constant: dco_decode_bool(arr[5]),
+      enabled: dco_decode_bool(arr[6]),
+    );
+  }
+
+  @protected
+  RpOutcomeDto dco_decode_rp_outcome_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return RpOutcomeDto(
+      turn: dco_decode_rp_turn_dto(arr[0]),
+      narration: dco_decode_opt_String(arr[1]),
+      choices: dco_decode_list_rp_choice_dto(arr[2]),
+      state: dco_decode_rp_state_dto(arr[3]),
+      error: dco_decode_opt_String(arr[4]),
+      usedModel: dco_decode_String(arr[5]),
+    );
+  }
+
+  @protected
+  RpRecapDto dco_decode_rp_recap_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return RpRecapDto(
+      summary: dco_decode_String(arr[0]),
+      coversThroughTurnId: dco_decode_opt_String(arr[1]),
+      archivedTurns: dco_decode_u_32(arr[2]),
+    );
+  }
+
+  @protected
+  RpRosterDto dco_decode_rp_roster_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return RpRosterDto(
+      characters: dco_decode_list_rp_roster_entry_dto(arr[0]),
+      places: dco_decode_list_rp_roster_entry_dto(arr[1]),
+      items: dco_decode_list_rp_roster_entry_dto(arr[2]),
+      events: dco_decode_list_rp_roster_entry_dto(arr[3]),
+    );
+  }
+
+  @protected
+  RpRosterEntryDto dco_decode_rp_roster_entry_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return RpRosterEntryDto(
+      name: dco_decode_String(arr[0]),
+      firstSeenAtMs: dco_decode_i_64(arr[1]),
+    );
+  }
+
+  @protected
+  RpSceneDto dco_decode_rp_scene_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return RpSceneDto(
+      id: dco_decode_String(arr[0]),
+      cardId: dco_decode_String(arr[1]),
+      title: dco_decode_String(arr[2]),
+      world: dco_decode_String(arr[3]),
+      createdAtMs: dco_decode_i_64(arr[4]),
+      updatedAtMs: dco_decode_i_64(arr[5]),
+      turnCount: dco_decode_u_32(arr[6]),
+    );
+  }
+
+  @protected
+  RpStateDto dco_decode_rp_state_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return RpStateDto(
+      time: dco_decode_String(arr[0]),
+      location: dco_decode_String(arr[1]),
+      characters: dco_decode_list_rp_character_state_dto(arr[2]),
+      inventory: dco_decode_list_String(arr[3]),
+      flags: dco_decode_list_rp_flag_dto(arr[4]),
+      plotThreads: dco_decode_list_String(arr[5]),
+      roster: dco_decode_rp_roster_dto(arr[6]),
+      warnings: dco_decode_list_String(arr[7]),
+    );
+  }
+
+  @protected
+  RpTurnDto dco_decode_rp_turn_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return RpTurnDto(
+      id: dco_decode_String(arr[0]),
+      sceneId: dco_decode_String(arr[1]),
+      branchId: dco_decode_String(arr[2]),
+      kind: dco_decode_String(arr[3]),
+      text: dco_decode_String(arr[4]),
+      createdAtMs: dco_decode_i_64(arr[5]),
+      edited: dco_decode_bool(arr[6]),
+    );
   }
 
   @protected
@@ -8651,6 +9686,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_recall_directive_dto(deserializer));
+  }
+
+  @protected
+  RpLoreDto sse_decode_box_autoadd_rp_lore_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rp_lore_dto(deserializer));
+  }
+
+  @protected
+  RpRecapDto sse_decode_box_autoadd_rp_recap_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rp_recap_dto(deserializer));
+  }
+
+  @protected
+  RpSceneDto sse_decode_box_autoadd_rp_scene_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rp_scene_dto(deserializer));
   }
 
   @protected
@@ -10020,6 +11073,96 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<RpCharacterStateDto> sse_decode_list_rp_character_state_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RpCharacterStateDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rp_character_state_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RpChoiceDto> sse_decode_list_rp_choice_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RpChoiceDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rp_choice_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RpFlagDto> sse_decode_list_rp_flag_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RpFlagDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rp_flag_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RpLoreDto> sse_decode_list_rp_lore_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RpLoreDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rp_lore_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RpRosterEntryDto> sse_decode_list_rp_roster_entry_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RpRosterEntryDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rp_roster_entry_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RpSceneDto> sse_decode_list_rp_scene_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RpSceneDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rp_scene_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RpTurnDto> sse_decode_list_rp_turn_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RpTurnDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rp_turn_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<StickerDto> sse_decode_list_sticker_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -10547,6 +11690,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_recall_directive_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  RpRecapDto? sse_decode_opt_box_autoadd_rp_recap_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_rp_recap_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  RpSceneDto? sse_decode_opt_box_autoadd_rp_scene_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_rp_scene_dto(deserializer));
     } else {
       return null;
     }
@@ -11294,6 +12463,203 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RpCharacterStateDto sse_decode_rp_character_state_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_affinity = sse_decode_i_32(deserializer);
+    var var_status = sse_decode_String(deserializer);
+    var var_notes = sse_decode_String(deserializer);
+    var var_at = sse_decode_String(deserializer);
+    return RpCharacterStateDto(
+      name: var_name,
+      affinity: var_affinity,
+      status: var_status,
+      notes: var_notes,
+      at: var_at,
+    );
+  }
+
+  @protected
+  RpChoiceDto sse_decode_rp_choice_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_label = sse_decode_String(deserializer);
+    return RpChoiceDto(id: var_id, label: var_label);
+  }
+
+  @protected
+  RpCompactDto sse_decode_rp_compact_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_compacted = sse_decode_bool(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    var var_summary = sse_decode_String(deserializer);
+    var var_coversThroughTurnId = sse_decode_opt_String(deserializer);
+    var var_archivedTurns = sse_decode_u_32(deserializer);
+    var var_error = sse_decode_opt_String(deserializer);
+    return RpCompactDto(
+      compacted: var_compacted,
+      message: var_message,
+      summary: var_summary,
+      coversThroughTurnId: var_coversThroughTurnId,
+      archivedTurns: var_archivedTurns,
+      error: var_error,
+    );
+  }
+
+  @protected
+  RpFlagDto sse_decode_rp_flag_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_value = sse_decode_String(deserializer);
+    return RpFlagDto(name: var_name, value: var_value);
+  }
+
+  @protected
+  RpLoreDto sse_decode_rp_lore_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_sceneId = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_keys = sse_decode_list_String(deserializer);
+    var var_content = sse_decode_String(deserializer);
+    var var_constant = sse_decode_bool(deserializer);
+    var var_enabled = sse_decode_bool(deserializer);
+    return RpLoreDto(
+      id: var_id,
+      sceneId: var_sceneId,
+      title: var_title,
+      keys: var_keys,
+      content: var_content,
+      constant: var_constant,
+      enabled: var_enabled,
+    );
+  }
+
+  @protected
+  RpOutcomeDto sse_decode_rp_outcome_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_turn = sse_decode_rp_turn_dto(deserializer);
+    var var_narration = sse_decode_opt_String(deserializer);
+    var var_choices = sse_decode_list_rp_choice_dto(deserializer);
+    var var_state = sse_decode_rp_state_dto(deserializer);
+    var var_error = sse_decode_opt_String(deserializer);
+    var var_usedModel = sse_decode_String(deserializer);
+    return RpOutcomeDto(
+      turn: var_turn,
+      narration: var_narration,
+      choices: var_choices,
+      state: var_state,
+      error: var_error,
+      usedModel: var_usedModel,
+    );
+  }
+
+  @protected
+  RpRecapDto sse_decode_rp_recap_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_summary = sse_decode_String(deserializer);
+    var var_coversThroughTurnId = sse_decode_opt_String(deserializer);
+    var var_archivedTurns = sse_decode_u_32(deserializer);
+    return RpRecapDto(
+      summary: var_summary,
+      coversThroughTurnId: var_coversThroughTurnId,
+      archivedTurns: var_archivedTurns,
+    );
+  }
+
+  @protected
+  RpRosterDto sse_decode_rp_roster_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_characters = sse_decode_list_rp_roster_entry_dto(deserializer);
+    var var_places = sse_decode_list_rp_roster_entry_dto(deserializer);
+    var var_items = sse_decode_list_rp_roster_entry_dto(deserializer);
+    var var_events = sse_decode_list_rp_roster_entry_dto(deserializer);
+    return RpRosterDto(
+      characters: var_characters,
+      places: var_places,
+      items: var_items,
+      events: var_events,
+    );
+  }
+
+  @protected
+  RpRosterEntryDto sse_decode_rp_roster_entry_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_firstSeenAtMs = sse_decode_i_64(deserializer);
+    return RpRosterEntryDto(name: var_name, firstSeenAtMs: var_firstSeenAtMs);
+  }
+
+  @protected
+  RpSceneDto sse_decode_rp_scene_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_cardId = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_world = sse_decode_String(deserializer);
+    var var_createdAtMs = sse_decode_i_64(deserializer);
+    var var_updatedAtMs = sse_decode_i_64(deserializer);
+    var var_turnCount = sse_decode_u_32(deserializer);
+    return RpSceneDto(
+      id: var_id,
+      cardId: var_cardId,
+      title: var_title,
+      world: var_world,
+      createdAtMs: var_createdAtMs,
+      updatedAtMs: var_updatedAtMs,
+      turnCount: var_turnCount,
+    );
+  }
+
+  @protected
+  RpStateDto sse_decode_rp_state_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_time = sse_decode_String(deserializer);
+    var var_location = sse_decode_String(deserializer);
+    var var_characters = sse_decode_list_rp_character_state_dto(deserializer);
+    var var_inventory = sse_decode_list_String(deserializer);
+    var var_flags = sse_decode_list_rp_flag_dto(deserializer);
+    var var_plotThreads = sse_decode_list_String(deserializer);
+    var var_roster = sse_decode_rp_roster_dto(deserializer);
+    var var_warnings = sse_decode_list_String(deserializer);
+    return RpStateDto(
+      time: var_time,
+      location: var_location,
+      characters: var_characters,
+      inventory: var_inventory,
+      flags: var_flags,
+      plotThreads: var_plotThreads,
+      roster: var_roster,
+      warnings: var_warnings,
+    );
+  }
+
+  @protected
+  RpTurnDto sse_decode_rp_turn_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_sceneId = sse_decode_String(deserializer);
+    var var_branchId = sse_decode_String(deserializer);
+    var var_kind = sse_decode_String(deserializer);
+    var var_text = sse_decode_String(deserializer);
+    var var_createdAtMs = sse_decode_i_64(deserializer);
+    var var_edited = sse_decode_bool(deserializer);
+    return RpTurnDto(
+      id: var_id,
+      sceneId: var_sceneId,
+      branchId: var_branchId,
+      kind: var_kind,
+      text: var_text,
+      createdAtMs: var_createdAtMs,
+      edited: var_edited,
+    );
+  }
+
+  @protected
   SceneDraftRequestDto sse_decode_scene_draft_request_dto(
     SseDeserializer deserializer,
   ) {
@@ -11869,6 +13235,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_recall_directive_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_rp_lore_dto(
+    RpLoreDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rp_lore_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_rp_recap_dto(
+    RpRecapDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rp_recap_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_rp_scene_dto(
+    RpSceneDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rp_scene_dto(self, serializer);
   }
 
   @protected
@@ -12946,6 +14339,90 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_rp_character_state_dto(
+    List<RpCharacterStateDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rp_character_state_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rp_choice_dto(
+    List<RpChoiceDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rp_choice_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rp_flag_dto(
+    List<RpFlagDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rp_flag_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rp_lore_dto(
+    List<RpLoreDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rp_lore_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rp_roster_entry_dto(
+    List<RpRosterEntryDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rp_roster_entry_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rp_scene_dto(
+    List<RpSceneDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rp_scene_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rp_turn_dto(
+    List<RpTurnDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rp_turn_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_sticker_dto(
     List<StickerDto> self,
     SseSerializer serializer,
@@ -13413,6 +14890,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_recall_directive_dto(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_rp_recap_dto(
+    RpRecapDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_rp_recap_dto(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_rp_scene_dto(
+    RpSceneDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_rp_scene_dto(self, serializer);
     }
   }
 
@@ -14011,6 +15514,131 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_character_state_dto(
+    RpCharacterStateDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_i_32(self.affinity, serializer);
+    sse_encode_String(self.status, serializer);
+    sse_encode_String(self.notes, serializer);
+    sse_encode_String(self.at, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_choice_dto(RpChoiceDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.label, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_compact_dto(RpCompactDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.compacted, serializer);
+    sse_encode_String(self.message, serializer);
+    sse_encode_String(self.summary, serializer);
+    sse_encode_opt_String(self.coversThroughTurnId, serializer);
+    sse_encode_u_32(self.archivedTurns, serializer);
+    sse_encode_opt_String(self.error, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_flag_dto(RpFlagDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.value, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_lore_dto(RpLoreDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.sceneId, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_list_String(self.keys, serializer);
+    sse_encode_String(self.content, serializer);
+    sse_encode_bool(self.constant, serializer);
+    sse_encode_bool(self.enabled, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_outcome_dto(RpOutcomeDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rp_turn_dto(self.turn, serializer);
+    sse_encode_opt_String(self.narration, serializer);
+    sse_encode_list_rp_choice_dto(self.choices, serializer);
+    sse_encode_rp_state_dto(self.state, serializer);
+    sse_encode_opt_String(self.error, serializer);
+    sse_encode_String(self.usedModel, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_recap_dto(RpRecapDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.summary, serializer);
+    sse_encode_opt_String(self.coversThroughTurnId, serializer);
+    sse_encode_u_32(self.archivedTurns, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_roster_dto(RpRosterDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_rp_roster_entry_dto(self.characters, serializer);
+    sse_encode_list_rp_roster_entry_dto(self.places, serializer);
+    sse_encode_list_rp_roster_entry_dto(self.items, serializer);
+    sse_encode_list_rp_roster_entry_dto(self.events, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_roster_entry_dto(
+    RpRosterEntryDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_i_64(self.firstSeenAtMs, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_scene_dto(RpSceneDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.cardId, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_String(self.world, serializer);
+    sse_encode_i_64(self.createdAtMs, serializer);
+    sse_encode_i_64(self.updatedAtMs, serializer);
+    sse_encode_u_32(self.turnCount, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_state_dto(RpStateDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.time, serializer);
+    sse_encode_String(self.location, serializer);
+    sse_encode_list_rp_character_state_dto(self.characters, serializer);
+    sse_encode_list_String(self.inventory, serializer);
+    sse_encode_list_rp_flag_dto(self.flags, serializer);
+    sse_encode_list_String(self.plotThreads, serializer);
+    sse_encode_rp_roster_dto(self.roster, serializer);
+    sse_encode_list_String(self.warnings, serializer);
+  }
+
+  @protected
+  void sse_encode_rp_turn_dto(RpTurnDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.sceneId, serializer);
+    sse_encode_String(self.branchId, serializer);
+    sse_encode_String(self.kind, serializer);
+    sse_encode_String(self.text, serializer);
+    sse_encode_i_64(self.createdAtMs, serializer);
+    sse_encode_bool(self.edited, serializer);
   }
 
   @protected

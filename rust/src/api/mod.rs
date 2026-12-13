@@ -8,5 +8,6 @@ pub mod private_chat;
 pub mod proactive;
 pub mod provider_config;
 pub mod reply_delivery;
+pub mod rp;
 pub mod stickers;
 pub mod web_search;

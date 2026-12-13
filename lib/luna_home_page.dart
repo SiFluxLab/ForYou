@@ -7,7 +7,9 @@ import 'package:foryou/screens/luna_chat_list_screen.dart';
 import 'package:foryou/screens/luna_group_chat_screen.dart';
 import 'package:foryou/screens/luna_group_editor_screen.dart';
 import 'package:foryou/screens/moments_screen.dart';
+import 'package:foryou/rp/rust_rp_store.dart';
 import 'package:foryou/screens/persona_screen.dart';
+import 'package:foryou/screens/rp_home_screen.dart';
 import 'package:foryou/screens/settings_screen.dart';
 import 'package:foryou/services/luna_background_bridge.dart';
 import 'package:foryou/services/luna_diagnostics.dart';
@@ -22,6 +24,7 @@ import 'package:foryou/theme/luna_theme.dart';
 import 'package:foryou/widgets/luna_cute_controls.dart';
 import 'package:foryou/widgets/luna_floating_navigation_dock.dart';
 import 'package:foryou/widgets/luna_icons.dart';
+import 'package:foryou/widgets/luna_mode_switch.dart';
 import 'package:foryou/widgets/luna_page_route.dart';
 import 'package:foryou/widgets/luna_shared_stickers.dart';
 import 'package:foryou/widgets/luna_wallpaper_availability.dart';
@@ -56,6 +59,9 @@ class _LunaHomePageState extends State<LunaHomePage>
   static const Duration _tabFadeOutDuration = Duration(milliseconds: 210);
 
   late final LunaChatEngine _engine;
+  late final RustRpStore _rpStore;
+  late final RustRpMode _rpMode;
+  bool _roleplay = false;
   late final LunaGroupChats _groups;
   late final List<AnimationController> _tabOpacities;
   int _selectedTab = 0;
@@ -77,6 +83,10 @@ class _LunaHomePageState extends State<LunaHomePage>
       },
     );
     _groups = _engine.groupChats;
+    _rpStore = RustRpStore();
+    _rpMode = RustRpMode()
+      ..mode.addListener(_handleRoleplayMode)
+      ..load();
     LunaBackgroundBridge.ensureHandlerRegistered();
     LunaBackgroundBridge.onNotificationDeepLink = _handleNotificationDeepLink;
     LunaBackgroundBridge.onGroupNotificationDeepLink = _consumeGroupDeepLink;
@@ -148,8 +158,16 @@ class _LunaHomePageState extends State<LunaHomePage>
     }
   }
 
+  void _handleRoleplayMode() {
+    final next = _rpMode.mode.value == RustRpMode.roleplay;
+    if (next == _roleplay || !mounted) return;
+    setState(() => _roleplay = next);
+  }
+
   @override
   void dispose() {
+    _rpMode.mode.removeListener(_handleRoleplayMode);
+    _rpMode.mode.dispose();
     if (_android) LunaSharedStickers.listen(null);
     if (identical(
       LunaBackgroundBridge.onNotificationDeepLink,
@@ -439,46 +457,48 @@ class _LunaHomePageState extends State<LunaHomePage>
         final List<Widget> tabPages = <Widget>[
           ListenableBuilder(
             listenable: Listenable.merge([_engine, _groups]),
-            builder: (context, _) => LunaChatListScreen(
-              dataReady: _engine.historyHydrated,
-              weatherVisible: _selectedTab == 0,
-              conversations: _engine.conversations,
-              conversationPreview: _engine.conversationPreview,
-              draftPreviewFor: _engine.draftPreviewForCard,
-              isTypingFor: _engine.isTypingForCard,
-              lastDeliveredReply: _engine.lastDeliveredReply,
-              onOpenRole: _openRoleChat,
-              onCreateRole: _createRole,
-              onTogglePinRole: _engine.togglePinRole,
-              onClearRoleChat: (cardId) async {
-                try {
-                  await _engine.clearRoleChat(cardId);
-                  if (context.mounted) {
-                    showLunaToast(
-                      context,
-                      '已清空聊天记录',
-                      anchor: LunaToastAnchor.floating,
-                    );
-                  }
-                } on String catch (error) {
-                  if (context.mounted) {
-                    showLunaToast(
-                      context,
-                      error,
-                      isError: true,
-                      anchor: LunaToastAnchor.floating,
-                    );
-                  }
-                }
-              },
-              onDeleteRole: _deleteRole,
-              groups: _groups.entries,
-              onCreateGroup: _createGroup,
-              onOpenGroup: _openGroup,
-              onTogglePinGroup: _groups.togglePin,
-              onClearGroup: (id) => _manageGroup(id, delete: false),
-              onDeleteGroup: (id) => _manageGroup(id, delete: true),
-            ),
+            builder: (context, _) => _roleplay
+                ? RpHomeScreen(store: _rpStore, embedded: true)
+                : LunaChatListScreen(
+                    dataReady: _engine.historyHydrated,
+                    weatherVisible: _selectedTab == 0 && !_roleplay,
+                    conversations: _engine.conversations,
+                    conversationPreview: _engine.conversationPreview,
+                    draftPreviewFor: _engine.draftPreviewForCard,
+                    isTypingFor: _engine.isTypingForCard,
+                    lastDeliveredReply: _engine.lastDeliveredReply,
+                    onOpenRole: _openRoleChat,
+                    onCreateRole: _createRole,
+                    onTogglePinRole: _engine.togglePinRole,
+                    onClearRoleChat: (cardId) async {
+                      try {
+                        await _engine.clearRoleChat(cardId);
+                        if (context.mounted) {
+                          showLunaToast(
+                            context,
+                            '已清空聊天记录',
+                            anchor: LunaToastAnchor.floating,
+                          );
+                        }
+                      } on String catch (error) {
+                        if (context.mounted) {
+                          showLunaToast(
+                            context,
+                            error,
+                            isError: true,
+                            anchor: LunaToastAnchor.floating,
+                          );
+                        }
+                      }
+                    },
+                    onDeleteRole: _deleteRole,
+                    groups: _groups.entries,
+                    onCreateGroup: _createGroup,
+                    onOpenGroup: _openGroup,
+                    onTogglePinGroup: _groups.togglePin,
+                    onClearGroup: (id) => _manageGroup(id, delete: false),
+                    onDeleteGroup: (id) => _manageGroup(id, delete: true),
+                  ),
           ),
           const MomentsScreen(),
           const SettingsScreen(embeddedInTab: true),
@@ -503,6 +523,22 @@ class _LunaHomePageState extends State<LunaHomePage>
                   active: i == _selectedTab,
                   animation: _tabOpacities[i],
                   child: tabPages[i],
+                ),
+              if (_selectedTab == 0)
+                Positioned(
+                  top: MediaQuery.paddingOf(context).top + 10,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: SizedBox(
+                      width: 112,
+                      height: 34,
+                      child: LunaModeSwitch(
+                        roleplay: _roleplay,
+                        onChanged: (value) => _rpMode.set(value),
+                      ),
+                    ),
+                  ),
                 ),
               Positioned(
                 left: 0.0,

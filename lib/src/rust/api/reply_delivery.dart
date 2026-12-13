@@ -8,7 +8,7 @@ import 'chat_completion.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `followup_delay_sec`, `natural_pause`, `starts_hesitation`, `with_chat_gap`
+// These functions are ignored because they are not marked as `pub`: `followup_delay_sec`, `index`, `jitter`, `mix32`, `natural_pause`, `plan_reply_delivery_with`, `reply_reading_ms_with`, `starts_hesitation`, `with_chat_gap`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 
 PlatformInt64 replyReadingMs({
@@ -23,6 +23,11 @@ PlatformInt64 replyReadingMs({
 
 /// Absolute times shared by history, typing indicators and Android notifications.
 /// `not_before_ms` also lets a foreground continuation preload silently.
+///
+/// Guarantees: `deliver_at_ms` is strictly increasing, every bubble's
+/// typing + pause budget stays within `max_bubble_typing_ms`, and timestamps
+/// never fall behind `result_ready_ms`, so no negative delay is produced when
+/// `not_before_ms` is already in the past.
 List<ReplyDeliveryTiming> planReplyDelivery({
   required List<ReplyDeliveryBubble> bubbles,
   required ReplyAttention attention,

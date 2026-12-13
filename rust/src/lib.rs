@@ -1,6 +1,7 @@
 mod atomic_file;
 pub mod api;
 mod background_inbox;
+mod cadence;
 mod chat_time;
 mod frb_generated;
 mod jni_bridge;
